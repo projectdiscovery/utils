@@ -156,20 +156,30 @@ func IsInternal(str string) bool {
 	return false
 }
 
-// Check if an IP address is part of the list of internal IPs we have declared
+// IsInIpv4List checks if an IP address is part of the list of internal IPv4
+// ranges we have declared
 func IsInIpv4List(str string) bool {
-	for _, ip := range ipv4InternalRanges {
-		if strings.Contains(ip, str) {
+	ip := net.ParseIP(str)
+	if ip == nil {
+		return false
+	}
+	for _, ipnet := range ipv4 {
+		if ipnet.Contains(ip) {
 			return true
 		}
 	}
 	return false
 }
 
-// Check if an IP address is part of the list of internal IPs we have declared
+// IsInIpv6List checks if an IP address is part of the list of internal IPv6
+// ranges we have declared
 func IsInIpv6List(str string) bool {
-	for _, ip := range ipv6InternalRanges {
-		if strings.Contains(ip, str) {
+	ip := net.ParseIP(str)
+	if ip == nil || ip.To4() != nil {
+		return false
+	}
+	for _, ipnet := range ipv6 {
+		if ipnet.Contains(ip) {
 			return true
 		}
 	}
