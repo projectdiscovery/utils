@@ -1,6 +1,8 @@
 package timeutil
 
 import (
+	"encoding/json"
+	"math"
 	"testing"
 	"time"
 
@@ -31,4 +33,29 @@ func TestParseDuration(t *testing.T) {
 	tt, err = ParseDuration("2")
 	require.Nil(t, err, "couldn't parse duration")
 	require.Equal(t, time.Second*2, tt, "times don't match")
+}
+
+func TestMsToTimeAcceptsNumericTypes(t *testing.T) {
+	want := time.UnixMilli(1700000000123)
+	for _, v := range []interface{}{
+		int64(1700000000123), int(1700000000123), uint64(1700000000123), uint(1700000000123),
+		float64(1700000000123), json.Number("1700000000123"), "1700000000123",
+	} {
+		require.True(t, MsToTime(v).Equal(want), "%T %v gave %v", v, v, MsToTime(v))
+	}
+	require.True(t, MsToTime(int32(5)).Equal(time.UnixMilli(5)))
+	require.True(t, MsToTime(int64(-1500)).Equal(time.UnixMilli(-1500)))
+	for _, v := range []interface{}{"abc", nil, true, math.NaN()} {
+		require.True(t, MsToTime(v).IsZero(), "%T %v", v, v)
+	}
+}
+
+func TestSToTimeAcceptsNumericTypes(t *testing.T) {
+	want := time.Unix(1700000000, 0)
+	for _, v := range []interface{}{
+		int64(1700000000), int(1700000000), uint64(1700000000), uint32(1700000000),
+		float64(1700000000), json.Number("1700000000"), "1700000000",
+	} {
+		require.True(t, SToTime(v).Equal(want), "%T %v gave %v", v, v, SToTime(v))
+	}
 }
