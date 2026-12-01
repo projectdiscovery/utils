@@ -129,7 +129,7 @@ func (u *URL) GetRelativePath() string {
 		if !strings.HasPrefix(u.Path, "/") {
 			buff.WriteRune('/')
 		}
-		buff.WriteString(u.Path)
+		buff.WriteString(u.pathString())
 	}
 	if !u.Params.IsEmpty() {
 		buff.WriteRune('?')
@@ -140,6 +140,15 @@ func (u *URL) GetRelativePath() string {
 		buff.WriteString(u.Fragment)
 	}
 	return buff.String()
+}
+
+func (u *URL) pathString() string {
+	if u.RawPath != "" {
+		if p, err := url.PathUnescape(u.RawPath); err == nil && p == u.Path {
+			return u.RawPath
+		}
+	}
+	return u.Path
 }
 
 // Updates port
