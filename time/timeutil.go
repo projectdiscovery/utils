@@ -2,6 +2,7 @@ package timeutil
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -57,20 +58,41 @@ func ParseUnixTimestamp(s string) (time.Time, error) {
 	return time.Unix(i, 0), nil
 }
 
-// ParseDuration is similar to time.ParseDuration but also supports days unit
-// if the unit is omitted, it defaults to seconds
+// ParseDuration is similar to time.ParseDuration but also supports a days unit
+// ("2d", "1.5d", "1d12h"). If the unit is omitted, it defaults to seconds.
 func ParseDuration(s string) (time.Duration, error) {
-	s = strings.ToLower(s)
+	s = strings.ToLower(strings.TrimSpace(s))
 	// default to sec
 	if _, err := strconv.Atoi(s); err == nil {
-		s = s + "s"
+		s += "s"
 	}
-	// parse days unit as hours
-	if strings.HasSuffix(s, "d") {
-		s = strings.TrimSuffix(s, "d")
-		if days, err := strconv.Atoi(s); err == nil {
-			s = strconv.Itoa(days*24) + "h"
-		}
+	s, err := expandDays(s)
+	if err != nil {
+		return 0, err
 	}
 	return time.ParseDuration(s)
+}
+
+// dayUnit matches a number followed by the days unit, when the unit is not
+// part of a longer word.
+var dayUnit = regexp.MustCompile(`([0-9]*\.?[0-9]+)d($|[0-9.])`)
+
+// expandDays rewrites every "<n>d" unit as hours, which time.ParseDuration
+// understands: "1d12h" becomes "24h12h".
+func expandDays(s string) (string, error) {
+	var parseErr error
+	for {
+		loc := dayUnit.FindStringSubmatchIndex(s)
+		if loc == nil {
+			break
+		}
+		days, err := strconv.ParseFloat(s[loc[2]:loc[3]], 64)
+		if err != nil {
+			parseErr = err
+			break
+		}
+		hours := strconv.FormatFloat(days*24, 'f', -1, 64) + "h"
+		s = s[:loc[2]] + hours + s[loc[3]+1:]
+	}
+	return s, parseErr
 }
