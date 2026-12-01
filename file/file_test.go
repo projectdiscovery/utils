@@ -558,6 +558,19 @@ func TestFileSizeToByteLen(t *testing.T) {
 	require.ErrorContains(t, err, "parse error")
 }
 
+func TestFileSizeToByteLenRejectsInvalidSizes(t *testing.T) {
+	for _, value := range []string{"-5", "-5mb", "-1kb", "99999999999tb", "9223372036854775807kb", "9223372036854775807"} {
+		_, err := FileSizeToByteLen(value)
+		require.Error(t, err, "expected an error for %q", value)
+	}
+	byteLen, err := FileSizeToByteLen("0")
+	require.NoError(t, err)
+	require.Equal(t, 0, byteLen)
+	byteLen, err = FileSizeToByteLen("8tb")
+	require.NoError(t, err)
+	require.Equal(t, 8*1024*1024*1024*1024, byteLen)
+}
+
 func TestOpenOrCreateFile(t *testing.T) {
 	t.Run("should open an existing file", func(t *testing.T) {
 		testFileName := "existingfile.txt"
