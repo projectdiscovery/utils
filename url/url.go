@@ -152,7 +152,11 @@ func (u *URL) UpdatePort(newport string) {
 
 // TrimPort if any
 func (u *URL) TrimPort() {
-	u.Host = u.Hostname()
+	host := u.Hostname()
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	u.Host = host
 }
 
 // parseRelativePath parses relative path from Original Path without relying on
