@@ -247,3 +247,22 @@ func TestInvalidScheme(t *testing.T) {
 		}
 	}
 }
+
+func TestEncodedSlashInPath(t *testing.T) {
+	tests := []struct{ input, rel string }{
+		{"http://example.com/a%2fb?x=1", "/a%2fb?x=1"},
+		{"http://example.com/a%2Fb/c%252f", "/a%2Fb/c%252f"},
+		{"example.com/a%2fb", "/a%2fb"},
+	}
+	for _, tt := range tests {
+		u, err := Parse(tt.input)
+		require.Nil(t, err, tt.input)
+		require.Equal(t, tt.rel, u.GetRelativePath(), tt.input)
+		require.Equal(t, tt.rel, u.Clone().GetRelativePath(), tt.input)
+	}
+	u, err := Parse("http://example.com/a%2fb")
+	require.Nil(t, err)
+	require.Equal(t, "http://example.com/a%2fb", u.String())
+	require.Nil(t, u.UpdateRelPath("/other", false))
+	require.Equal(t, "/other", u.GetRelativePath())
+}
