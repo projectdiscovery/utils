@@ -31,7 +31,10 @@ func (u *URL) MergePath(newrelpath string, unsafe bool) error {
 		return err
 	}
 	u.Params.Merge(ux.Params.Encode())
-	u.Path = mergePaths(u.Path, ux.Path)
+	if p := mergePaths(u.Path, ux.Path); p != u.Path {
+		u.Path = p
+		u.RawPath = ""
+	}
 	if ux.Fragment != "" {
 		u.Fragment = ux.Fragment
 	}
@@ -41,6 +44,7 @@ func (u *URL) MergePath(newrelpath string, unsafe bool) error {
 // UpdateRelPath updates relative path with new path (existing params are not removed)
 func (u *URL) UpdateRelPath(newrelpath string, unsafe bool) error {
 	u.Path = ""
+	u.RawPath = ""
 	return u.MergePath(newrelpath, unsafe)
 }
 

@@ -265,4 +265,24 @@ func TestEncodedSlashInPath(t *testing.T) {
 	require.Equal(t, "http://example.com/a%2fb", u.String())
 	require.Nil(t, u.UpdateRelPath("/other", false))
 	require.Equal(t, "/other", u.GetRelativePath())
+
+	// replacing the path with its decoded form must not bring back the old raw path
+	u, err = Parse("http://example.com/a%2fb")
+	require.Nil(t, err)
+	require.Nil(t, u.UpdateRelPath("/a/b", false))
+	require.Equal(t, "http://example.com/a/b", u.String())
+	require.Equal(t, "", u.RawPath)
+
+	// merging a path clears the old raw path
+	u, err = Parse("http://example.com/a%2fb")
+	require.Nil(t, err)
+	require.Nil(t, u.MergePath("/c", false))
+	require.Equal(t, "http://example.com/a/b/c", u.String())
+	require.Equal(t, "", u.RawPath)
+
+	// merging only params keeps the encoded path
+	u, err = Parse("http://example.com/a%2fb")
+	require.Nil(t, err)
+	require.Nil(t, u.MergePath("?y=2", false))
+	require.Equal(t, "http://example.com/a%2fb?y=2", u.String())
 }
