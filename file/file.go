@@ -669,7 +669,12 @@ func FileSizeToByteLen(fileSize string) (int, error) {
 	case "gb":
 		return sizeTimes(size, 1024*1024*1024)
 	case "tb":
-		return sizeTimes(size, 1024*1024*1024*1024)
+		// multiply in two steps so every constant fits in a 32-bit int
+		gb, err := sizeTimes(size, 1024*1024*1024)
+		if err != nil {
+			return 0, err
+		}
+		return sizeTimes(gb, 1024)
 	}
 	return 0, errors.New("unsupported size unit")
 }
