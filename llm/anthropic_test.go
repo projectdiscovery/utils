@@ -106,3 +106,20 @@ func TestAnthropicTruncationIsAnError(t *testing.T) {
 	_, err = client.Complete(context.Background(), Request{Prompt: "hi"})
 	require.ErrorContains(t, err, "truncated after 7 tokens")
 }
+
+func TestAnthropicFallbackKeepsOnlyFinalAnswer(t *testing.T) {
+	body := `{"id":"msg_1","type":"message","role":"assistant","model":"m","stop_reason":"end_turn","content":[` +
+		`{"type":"text","text":"I can't help with that."},` +
+		`{"type":"fallback","from":{"model":"claude-opus-5-5"},"to":{"model":"claude-opus-5"},"trigger":{"type":"refusal","category":"cyber"}},` +
+		`{"type":"text","text":"Still no."},` +
+		`{"type":"fallback","from":{"model":"claude-opus-5"},"to":{"model":"claude-sonnet-5-5"},"trigger":{"type":"refusal","category":null}},` +
+		`{"type":"text","text":"{\"ok\":true}"}` +
+		`],"usage":{"input_tokens":1,"output_tokens":7}}`
+	cfg, _ := messagesStub(t, "claude-opus-5-5", body)
+	client, err := New(cfg)
+	require.NoError(t, err)
+
+	text, err := client.Complete(context.Background(), Request{Prompt: "hi", Format: Format{JSON: true}})
+	require.NoError(t, err)
+	require.Equal(t, `{"ok":true}`, text)
+}

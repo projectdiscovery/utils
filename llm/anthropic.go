@@ -75,8 +75,12 @@ func (b *anthropicBackend) complete(ctx context.Context, model string, req Reque
 
 	var text strings.Builder
 	for _, block := range message.Content {
-		if t, ok := block.AsAny().(anthropic.BetaTextBlock); ok {
-			text.WriteString(t.Text)
+		switch b := block.AsAny().(type) {
+		case anthropic.BetaTextBlock:
+			text.WriteString(b.Text)
+		case anthropic.BetaFallbackBlock:
+			// Output before a fallback belongs to the model that declined, keep only the final answer.
+			text.Reset()
 		}
 	}
 	return strings.TrimSpace(text.String()), nil
