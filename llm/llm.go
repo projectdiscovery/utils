@@ -107,8 +107,11 @@ func New(config Config) (*Client, error) {
 	}
 
 	var backend backend = newOpenAIBackend(baseURL, apiKey, timeout)
-	if strings.EqualFold(strings.TrimSpace(config.Provider), ProviderJev) || baseURL == presets[ProviderJev] {
+	switch {
+	case isProvider(config.Provider, baseURL, ProviderJev):
 		backend = newJevBackend(baseURL, apiKey, timeout)
+	case isProvider(config.Provider, baseURL, ProviderAnthropic):
+		backend = newAnthropicBackend(baseURL, apiKey, timeout)
 	}
 
 	client := &Client{
@@ -127,6 +130,11 @@ func New(config Config) (*Client, error) {
 	}
 
 	return client, nil
+}
+
+// isProvider reports whether the configured provider or base URL selects name.
+func isProvider(provider, baseURL, name string) bool {
+	return strings.EqualFold(strings.TrimSpace(provider), name) || baseURL == presets[name]
 }
 
 // Complete returns a completion for the request.
