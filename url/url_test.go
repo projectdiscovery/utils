@@ -248,6 +248,45 @@ func TestInvalidScheme(t *testing.T) {
 	}
 }
 
+func TestEncodedSlashInPath(t *testing.T) {
+	tests := []struct{ input, rel string }{
+		{"http://example.com/a%2fb?x=1", "/a%2fb?x=1"},
+		{"http://example.com/a%2Fb/c%252f", "/a%2Fb/c%252f"},
+		{"example.com/a%2fb", "/a%2fb"},
+	}
+	for _, tt := range tests {
+		u, err := Parse(tt.input)
+		require.Nil(t, err, tt.input)
+		require.Equal(t, tt.rel, u.GetRelativePath(), tt.input)
+		require.Equal(t, tt.rel, u.Clone().GetRelativePath(), tt.input)
+	}
+	u, err := Parse("http://example.com/a%2fb")
+	require.Nil(t, err)
+	require.Equal(t, "http://example.com/a%2fb", u.String())
+	require.Nil(t, u.UpdateRelPath("/other", false))
+	require.Equal(t, "/other", u.GetRelativePath())
+
+	// replacing the path with its decoded form must not bring back the old raw path
+	u, err = Parse("http://example.com/a%2fb")
+	require.Nil(t, err)
+	require.Nil(t, u.UpdateRelPath("/a/b", false))
+	require.Equal(t, "http://example.com/a/b", u.String())
+	require.Equal(t, "", u.RawPath)
+
+	// merging a path clears the old raw path
+	u, err = Parse("http://example.com/a%2fb")
+	require.Nil(t, err)
+	require.Nil(t, u.MergePath("/c", false))
+	require.Equal(t, "http://example.com/a/b/c", u.String())
+	require.Equal(t, "", u.RawPath)
+
+	// merging only params keeps the encoded path
+	u, err = Parse("http://example.com/a%2fb")
+	require.Nil(t, err)
+	require.Nil(t, u.MergePath("?y=2", false))
+	require.Equal(t, "http://example.com/a%2fb?y=2", u.String())
+}
+
 func TestTrimPort(t *testing.T) {
 	tests := []struct{ input, host, str string }{
 		{"http://example.com:8080/a?x=1", "example.com", "http://example.com/a?x=1"},
