@@ -50,13 +50,15 @@ func TestParseDurationDays(t *testing.T) {
 		"0.1d":   2*time.Hour + 24*time.Minute,
 		"1.d":    24 * time.Hour,
 		".5d":    12 * time.Hour,
+		"0.3d":   7*time.Hour + 12*time.Minute,
+		"1h2d":   49 * time.Hour,
 	}
 	for in, want := range tests {
 		got, err := ParseDuration(in)
 		require.NoError(t, err, in)
 		require.Equal(t, want, got, in)
 	}
-	for _, in := range []string{"d", "1w", "xd", "1dd", "", "1..5d", "1.5.5d", "1..5d6h", "1d1..5d", ".d", "-"} {
+	for _, in := range []string{"d", "1w", "xd", "1dd", "", "1..5d", "1.5.5d", "1..5d6h", "1d1..5d", ".d", "-", "1000000d"} {
 		_, err := ParseDuration(in)
 		require.Error(t, err, in)
 	}

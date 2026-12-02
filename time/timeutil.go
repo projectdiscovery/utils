@@ -116,26 +116,27 @@ func ParseDuration(s string) (time.Duration, error) {
 	return time.ParseDuration(s)
 }
 
-// dayUnit matches a number followed by the days unit, when the unit is not
-// part of a longer word.
-var dayUnit = regexp.MustCompile(`([0-9]*\.?[0-9]+)d($|[0-9.])`)
+// dayUnit matches a whole number followed by the days unit, when the unit is
+// not part of a longer word.
+var dayUnit = regexp.MustCompile(`(^|[^0-9.])([0-9]+\.?[0-9]*|\.[0-9]+)d($|[0-9.])`)
 
-// expandDays rewrites every "<n>d" unit as hours, which time.ParseDuration
-// understands: "1d12h" becomes "24h12h".
+// expandDays rewrites every "<n>d" unit as nanoseconds, which
+// time.ParseDuration understands: "1d12h" becomes "86400000000000ns12h".
+// The days are parsed as hours by time.ParseDuration so fractions stay exact.
 func expandDays(s string) (string, error) {
-	var parseErr error
 	for {
 		loc := dayUnit.FindStringSubmatchIndex(s)
 		if loc == nil {
-			break
+			return s, nil
 		}
-		days, err := strconv.ParseFloat(s[loc[2]:loc[3]], 64)
+		perDay, err := time.ParseDuration(s[loc[4]:loc[5]] + "h")
 		if err != nil {
-			parseErr = err
-			break
+			return s, err
 		}
-		hours := strconv.FormatFloat(days*24, 'f', -1, 64) + "h"
-		s = s[:loc[2]] + hours + s[loc[3]+1:]
+		if perDay > math.MaxInt64/24 {
+			return s, fmt.Errorf("time: invalid duration %q", s)
+		}
+		ns := strconv.FormatInt(int64(perDay*24), 10) + "ns"
+		s = s[:loc[4]] + ns + s[loc[5]+1:]
 	}
-	return s, parseErr
 }
