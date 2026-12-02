@@ -100,7 +100,18 @@ func (r ReusableReadCloser) reset() {
 	_, _ = io.Copy(r.readBuf, r.backBuf)
 }
 
-// Close is a no-op close of ReusableReadCloser
+// Close rewinds a partially read body so the next read starts from the beginning
 func (r ReusableReadCloser) Close() error {
+	r.Lock()
+	defer r.Unlock()
+
+	if r.backBuf.Len() > 0 {
+		consumed := bytes.Clone(r.backBuf.Bytes())
+		rest := bytes.Clone(r.readBuf.Bytes())
+		r.backBuf.Reset()
+		r.readBuf.Reset()
+		r.readBuf.Write(consumed)
+		r.readBuf.Write(rest)
+	}
 	return nil
 }
