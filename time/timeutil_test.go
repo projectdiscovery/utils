@@ -59,3 +59,10 @@ func TestSToTimeAcceptsNumericTypes(t *testing.T) {
 		require.True(t, SToTime(v).Equal(want), "%T %v gave %v", v, v, SToTime(v))
 	}
 }
+
+func TestToTimeRejectsUint64AboveMaxInt64(t *testing.T) {
+	for _, v := range []interface{}{uint64(math.MaxUint64), "18446744073709551615", json.Number("0xffffffffffffffff")} {
+		require.True(t, MsToTime(v).IsZero(), "%T %v gave %v", v, v, MsToTime(v))
+		require.WithinDuration(t, time.Now(), SToTime(v), time.Minute, "%T %v", v, v)
+	}
+}

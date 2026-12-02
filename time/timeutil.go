@@ -60,6 +60,9 @@ func toInt64(v interface{}) (int64, bool) {
 	case uint32:
 		return int64(n), true
 	case uint64:
+		if n > math.MaxInt64 {
+			return 0, false
+		}
 		return int64(n), true
 	case float32:
 		return floatToInt64(float64(n))
@@ -71,8 +74,9 @@ func toInt64(v interface{}) (int64, bool) {
 		if i, err := strconv.ParseInt(n, 0, 64); err == nil {
 			return i, true
 		}
-		if u, err := strconv.ParseUint(n, 0, 64); err == nil {
-			return int64(u), true
+		if _, err := strconv.ParseUint(n, 0, 64); err == nil {
+			// a valid unsigned integer that ParseInt refused is above math.MaxInt64
+			return 0, false
 		}
 		if f, err := strconv.ParseFloat(n, 64); err == nil {
 			return floatToInt64(f)
