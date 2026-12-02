@@ -44,6 +44,7 @@ var presets = map[string]string{
 	"llamacpp":        "http://localhost:8080/v1",
 	"vllm":            "http://localhost:8000/v1",
 	"lmstudio":        "http://localhost:1234/v1",
+	"gemini":          "https://generativelanguage.googleapis.com/v1beta/openai",
 	"groq":            "https://api.groq.com/openai/v1",
 	"openrouter":      "https://openrouter.ai/api/v1",
 	"opper":           "https://api.opper.ai/v3/compat",
@@ -54,6 +55,7 @@ var presets = map[string]string{
 
 var hostedPresets = map[string]struct{}{
 	"openai":     {},
+	"gemini":     {},
 	"groq":       {},
 	"openrouter": {},
 	"opper":      {},
