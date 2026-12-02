@@ -286,3 +286,19 @@ func TestEncodedSlashInPath(t *testing.T) {
 	require.Nil(t, u.MergePath("?y=2", false))
 	require.Equal(t, "http://example.com/a%2fb?y=2", u.String())
 }
+
+func TestTrimPort(t *testing.T) {
+	tests := []struct{ input, host, str string }{
+		{"http://example.com:8080/a?x=1", "example.com", "http://example.com/a?x=1"},
+		{"http://example.com/a", "example.com", "http://example.com/a"},
+		{"http://[::1]:8080/a?x=1", "[::1]", "http://[::1]/a?x=1"},
+		{"https://[2001:db8::1]/a", "[2001:db8::1]", "https://[2001:db8::1]/a"},
+	}
+	for _, tt := range tests {
+		u, err := Parse(tt.input)
+		require.Nil(t, err, tt.input)
+		u.TrimPort()
+		require.Equal(t, tt.host, u.Host, tt.input)
+		require.Equal(t, tt.str, u.String(), tt.input)
+	}
+}
