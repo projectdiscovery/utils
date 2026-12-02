@@ -691,3 +691,24 @@ func TestIsEmpty(t *testing.T) {
 		require.True(t, isEmpty, "file with only spaces should be considered empty")
 	})
 }
+
+func TestDedupeLinesEdgeFiles(t *testing.T) {
+	tests := []struct {
+		name, in, want string
+	}{
+		{"empty file", "", ""},
+		{"single line without newline", "abc", "abc\n"},
+		{"single line with newline", "abc\n", "abc\n"},
+		{"duplicates without trailing newline", "a\nb\na", "a\nb\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "f.txt")
+			require.NoError(t, os.WriteFile(path, []byte(tt.in), 0644))
+			require.NoError(t, DedupeLines(path))
+			got, err := os.ReadFile(path)
+			require.NoError(t, err)
+			require.Equal(t, tt.want, string(got))
+		})
+	}
+}
