@@ -35,6 +35,35 @@ func TestParseDuration(t *testing.T) {
 	require.Equal(t, time.Second*2, tt, "times don't match")
 }
 
+func TestParseDurationDays(t *testing.T) {
+	tests := map[string]time.Duration{
+		"1d12h":  36 * time.Hour,
+		"1.5d":   36 * time.Hour,
+		"2d":     48 * time.Hour,
+		"2D":     48 * time.Hour,
+		"-1d":    -24 * time.Hour,
+		"1d30m":  24*time.Hour + 30*time.Minute,
+		"90":     90 * time.Second,
+		"1h30m":  90 * time.Minute,
+		"0.5d6h": 18 * time.Hour,
+		"0.7d":   16*time.Hour + 48*time.Minute,
+		"0.1d":   2*time.Hour + 24*time.Minute,
+		"1.d":    24 * time.Hour,
+		".5d":    12 * time.Hour,
+		"0.3d":   7*time.Hour + 12*time.Minute,
+		"1h2d":   49 * time.Hour,
+	}
+	for in, want := range tests {
+		got, err := ParseDuration(in)
+		require.NoError(t, err, in)
+		require.Equal(t, want, got, in)
+	}
+	for _, in := range []string{"d", "1w", "xd", "1dd", "", "1..5d", "1.5.5d", "1..5d6h", "1d1..5d", ".d", "-", "1000000d"} {
+		_, err := ParseDuration(in)
+		require.Error(t, err, in)
+	}
+}
+
 func TestMsToTimeAcceptsNumericTypes(t *testing.T) {
 	want := time.UnixMilli(1700000000123)
 	for _, v := range []interface{}{
