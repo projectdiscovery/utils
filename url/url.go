@@ -31,7 +31,10 @@ func (u *URL) MergePath(newrelpath string, unsafe bool) error {
 		return err
 	}
 	u.Params.Merge(ux.Params.Encode())
-	u.Path = mergePaths(u.Path, ux.Path)
+	if p := mergePaths(u.Path, ux.Path); p != u.Path {
+		u.Path = p
+		u.RawPath = ""
+	}
 	if ux.Fragment != "" {
 		u.Fragment = ux.Fragment
 	}
@@ -41,6 +44,7 @@ func (u *URL) MergePath(newrelpath string, unsafe bool) error {
 // UpdateRelPath updates relative path with new path (existing params are not removed)
 func (u *URL) UpdateRelPath(newrelpath string, unsafe bool) error {
 	u.Path = ""
+	u.RawPath = ""
 	return u.MergePath(newrelpath, unsafe)
 }
 
@@ -129,7 +133,7 @@ func (u *URL) GetRelativePath() string {
 		if !strings.HasPrefix(u.Path, "/") {
 			buff.WriteRune('/')
 		}
-		buff.WriteString(u.Path)
+		buff.WriteString(u.pathString())
 	}
 	if !u.Params.IsEmpty() {
 		buff.WriteRune('?')
@@ -142,6 +146,15 @@ func (u *URL) GetRelativePath() string {
 	return buff.String()
 }
 
+func (u *URL) pathString() string {
+	if u.RawPath != "" {
+		if p, err := url.PathUnescape(u.RawPath); err == nil && p == u.Path {
+			return u.RawPath
+		}
+	}
+	return u.Path
+}
+
 // Updates port
 func (u *URL) UpdatePort(newport string) {
 	if newport == "" {
@@ -152,7 +165,11 @@ func (u *URL) UpdatePort(newport string) {
 
 // TrimPort if any
 func (u *URL) TrimPort() {
-	u.Host = u.Hostname()
+	host := u.Hostname()
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	u.Host = host
 }
 
 // parseRelativePath parses relative path from Original Path without relying on
