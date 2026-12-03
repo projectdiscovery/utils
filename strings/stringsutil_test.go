@@ -259,6 +259,17 @@ func TestIndexAt(t *testing.T) {
 	}
 }
 
+func TestIndexAtOutOfRangeOffset(t *testing.T) {
+	// an offset outside the string must report not-found, not panic
+	require.Equal(t, -1, IndexAt("test", "t", 5))
+	require.Equal(t, -1, IndexAt("test", "t", 100))
+	require.Equal(t, -1, IndexAt("test", "t", -1))
+	require.Equal(t, -1, IndexAt("", "t", 1))
+	// boundary: offset at the end of the string stays valid
+	require.Equal(t, -1, IndexAt("test", "t", 4))
+	require.Equal(t, 0, IndexAt("test", "", 0))
+}
+
 type splitanytest struct {
 	Splitset []string
 	Result   interface{}

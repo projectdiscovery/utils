@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"io/fs"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -650,7 +651,7 @@ func FileSizeToByteLen(fileSize string) (int, error) {
 	fileSize = strings.ToLower(fileSize)
 	// default to mb
 	if size, err := strconv.Atoi(fileSize); err == nil {
-		return size * 1024 * 1024, nil
+		return sizeTimes(size, 1024*1024)
 	}
 	if len(fileSize) < 3 {
 		return 0, errors.New("invalid size value")
@@ -660,19 +661,33 @@ func FileSizeToByteLen(fileSize string) (int, error) {
 	if err != nil {
 		return 0, errors.New("parse error: " + err.Error())
 	}
+	switch sizeUnit {
+	case "kb":
+		return sizeTimes(size, 1024)
+	case "mb":
+		return sizeTimes(size, 1024*1024)
+	case "gb":
+		return sizeTimes(size, 1024*1024*1024)
+	case "tb":
+		// multiply in two steps so every constant fits in a 32-bit int
+		gb, err := sizeTimes(size, 1024*1024*1024)
+		if err != nil {
+			return 0, err
+		}
+		return sizeTimes(gb, 1024)
+	}
+	return 0, errors.New("unsupported size unit")
+}
+
+// sizeTimes multiplies a size by its unit and rejects negative or overflowing results.
+func sizeTimes(size, unit int) (int, error) {
 	if size < 0 {
 		return 0, errors.New("size cannot be negative")
 	}
-	if strings.EqualFold(sizeUnit, "kb") {
-		return size * 1024, nil
-	} else if strings.EqualFold(sizeUnit, "mb") {
-		return size * 1024 * 1024, nil
-	} else if strings.EqualFold(sizeUnit, "gb") {
-		return size * 1024 * 1024 * 1024, nil
-	} else if strings.EqualFold(sizeUnit, "tb") {
-		return size * 1024 * 1024 * 1024 * 1024, nil
+	if size > math.MaxInt/unit {
+		return 0, errors.New("size is too large")
 	}
-	return 0, errors.New("unsupported size unit")
+	return size * unit, nil
 }
 
 // OpenOrCreate opens the named file for reading. If successful, methods on

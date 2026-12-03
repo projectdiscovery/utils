@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -556,6 +557,25 @@ func TestFileSizeToByteLen(t *testing.T) {
 	_, err = FileSizeToByteLen("2kilobytes")
 	require.NotNil(t, err, "shouldn't convert file size to byte len: %s", err)
 	require.ErrorContains(t, err, "parse error")
+}
+
+func TestFileSizeToByteLenRejectsInvalidSizes(t *testing.T) {
+	for _, value := range []string{"-5", "-5mb", "-1kb", "99999999999tb", "9223372036854775807kb", "9223372036854775807"} {
+		_, err := FileSizeToByteLen(value)
+		require.Error(t, err, "expected an error for %q", value)
+	}
+	byteLen, err := FileSizeToByteLen("0")
+	require.NoError(t, err)
+	require.Equal(t, 0, byteLen)
+	if strconv.IntSize == 32 {
+		// 8tb does not fit in a 32-bit int
+		_, err = FileSizeToByteLen("8tb")
+		require.Error(t, err)
+		return
+	}
+	byteLen, err = FileSizeToByteLen("8tb")
+	require.NoError(t, err)
+	require.Equal(t, int64(8*1024*1024*1024*1024), int64(byteLen))
 }
 
 func TestOpenOrCreateFile(t *testing.T) {

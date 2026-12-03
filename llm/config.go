@@ -3,7 +3,8 @@
 // It exists so the ProjectDiscovery ecosystem has one LLM client rather than
 // several: nuclei semantic matchers and the DSL llm_prompt helper both build on
 // it. Any OpenAI-compatible endpoint is supported, which covers local runtimes
-// (ollama, llama.cpp, vLLM, LM Studio) as well as hosted providers. There is no
+// (ollama, llama.cpp, vLLM, LM Studio) as well as hosted providers, and Claude
+// is reached natively through the anthropic provider. There is no
 // implicit hosted default: a caller must set Provider or BaseURL so a scan
 // cannot send data off-box by accident.
 package llm
@@ -36,21 +37,25 @@ const defaultMaxCacheEntries = 4096
 // presets are base URLs for well known OpenAI-compatible endpoints. Anything
 // else is reached by setting BaseURL directly.
 var presets = map[string]string{
-	"openai":     "https://api.openai.com/v1",
-	"ollama":     "http://localhost:11434/v1",
-	"llamacpp":   "http://localhost:8080/v1",
-	"vllm":       "http://localhost:8000/v1",
-	"lmstudio":   "http://localhost:1234/v1",
-	"groq":       "https://api.groq.com/openai/v1",
-	"openrouter": "https://openrouter.ai/api/v1",
-	"opper":      "https://api.opper.ai/v3/compat",
-	"orcarouter": "https://api.orcarouter.ai/v1",
-	"together":   "https://api.together.xyz/v1",
-	ProviderJev:  "https://api.typesafe.ai/v1",
+	"openai": "https://api.openai.com/v1",
+	// The Anthropic SDK appends /v1 itself.
+	ProviderAnthropic: "https://api.anthropic.com",
+	"ollama":          "http://localhost:11434/v1",
+	"llamacpp":        "http://localhost:8080/v1",
+	"vllm":            "http://localhost:8000/v1",
+	"lmstudio":        "http://localhost:1234/v1",
+	"gemini":          "https://generativelanguage.googleapis.com/v1beta/openai",
+	"groq":            "https://api.groq.com/openai/v1",
+	"openrouter":      "https://openrouter.ai/api/v1",
+	"opper":           "https://api.opper.ai/v3/compat",
+	"orcarouter":      "https://api.orcarouter.ai/v1",
+	"together":        "https://api.together.xyz/v1",
+	ProviderJev:       "https://api.typesafe.ai/v1",
 }
 
 var hostedPresets = map[string]struct{}{
 	"openai":     {},
+	"gemini":     {},
 	"groq":       {},
 	"openrouter": {},
 	"opper":      {},
