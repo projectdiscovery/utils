@@ -412,3 +412,35 @@ func TestOneTimePoolCloseDuringDial(t *testing.T) {
 		t.Fatal("dialed connection was left open after Close")
 	}
 }
+
+func TestOneTimePoolCloseInterruptsSOCKS5Dial(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer func() { _ = ln.Close() }()
+
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			defer func() { _ = conn.Close() }()
+		}
+	}()
+
+	pool, err := NewOneTimePool(context.Background(), "example.com:80", 1, WithProxy("socks5://"+ln.Addr().String()))
+	require.NoError(t, err)
+
+	done := make(chan error, 1)
+	go func() { done <- pool.Run() }()
+
+	time.Sleep(200 * time.Millisecond)
+	require.NoError(t, pool.Close())
+
+	select {
+	case err := <-done:
+		require.ErrorIs(t, err, context.Canceled)
+	case <-time.After(3 * time.Second):
+		t.Fatal("Run did not return after Close while dialing through a stalled proxy")
+	}
+}
