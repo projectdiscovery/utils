@@ -724,7 +724,10 @@ func DedupeLines(filename string) error {
 		return err
 	}
 	scanner := bufio.NewScanner(file)
-	maxSize := int(info.Size())
+	if info.Size() == 0 {
+		return nil
+	}
+	maxSize := int(info.Size()) + 1
 	buffer := make([]byte, 0, maxSize)
 	scanner.Buffer(buffer, maxSize)
 	for scanner.Scan() {
