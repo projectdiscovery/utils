@@ -9,7 +9,8 @@ import (
 	"sync"
 )
 
-// ReusableReadCloser is a reusable reader with no-op close
+// ReusableReadCloser is an in-memory reader that rewinds to the start after a
+// read returns io.EOF or after Close.
 type ReusableReadCloser struct {
 	*sync.RWMutex
 	io.Reader
@@ -100,7 +101,15 @@ func (r ReusableReadCloser) reset() {
 	_, _ = io.Copy(r.readBuf, r.backBuf)
 }
 
-// Close is a no-op close of ReusableReadCloser
+// Close rewinds a partially read body so the next read starts from the beginning
 func (r ReusableReadCloser) Close() error {
+	r.Lock()
+	defer r.Unlock()
+
+	if r.backBuf.Len() > 0 {
+		// Move the unread tail behind the consumed head, then rewind as at EOF.
+		_, _ = r.readBuf.WriteTo(r.backBuf)
+		r.reset()
+	}
 	return nil
 }

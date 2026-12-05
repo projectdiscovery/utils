@@ -181,3 +181,35 @@ func TestReusableReader_NilPointers(t *testing.T) {
 	require.Empty(t, data2)
 }
 
+func TestReusableReader_CloseRewindsPartialRead(t *testing.T) {
+	r, err := NewReusableReadCloser("hello world")
+	require.NoError(t, err)
+
+	head := make([]byte, 5)
+	_, err = io.ReadFull(r, head)
+	require.NoError(t, err)
+	require.Equal(t, "hello", string(head))
+	require.NoError(t, r.Close())
+
+	data, err := io.ReadAll(r)
+	require.NoError(t, err)
+	require.Equal(t, "hello world", string(data))
+
+	data, err = io.ReadAll(r)
+	require.NoError(t, err)
+	require.Equal(t, "hello world", string(data))
+}
+
+func TestReusableReader_CloseAfterFullRead(t *testing.T) {
+	r, err := NewReusableReadCloser("hello world")
+	require.NoError(t, err)
+
+	data := make([]byte, len("hello world"))
+	_, err = io.ReadFull(r, data)
+	require.NoError(t, err)
+	require.NoError(t, r.Close())
+
+	again, err := io.ReadAll(r)
+	require.NoError(t, err)
+	require.Equal(t, "hello world", string(again))
+}
