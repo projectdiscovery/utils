@@ -79,9 +79,9 @@ require (
 	github.com/nxadm/tail v1.4.11 // indirect
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect
 	github.com/power-devops/perfstat v0.0.0-20240221224432-82ca36839d55 // indirect
-	github.com/projectdiscovery/fastdialer v0.6.5 // indirect
-	github.com/projectdiscovery/networkpolicy v0.1.60 // indirect
-	github.com/projectdiscovery/retryabledns v1.0.121 // indirect
+	github.com/projectdiscovery/fastdialer v0.6.6 // indirect
+	github.com/projectdiscovery/networkpolicy v0.1.61 // indirect
+	github.com/projectdiscovery/retryabledns v1.0.122 // indirect
 	github.com/refraction-networking/utls v1.8.2 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/standard-webhooks/standard-webhooks/libraries v0.0.1 // indirect
@@ -117,9 +117,9 @@ require (
 	github.com/ebitengine/purego v0.10.0
 	github.com/google/go-querystring v1.2.0 // indirect
 	github.com/gorilla/css v1.0.1 // indirect
-	github.com/projectdiscovery/gologger v1.1.77
-	github.com/projectdiscovery/hmap v0.0.106
-	github.com/projectdiscovery/retryablehttp-go v1.3.37
+	github.com/projectdiscovery/gologger v1.1.78
+	github.com/projectdiscovery/hmap v0.0.108
+	github.com/projectdiscovery/retryablehttp-go v1.3.38
 	github.com/weppos/publicsuffix-go v0.50.4-0.20260918082853-3c3d7dc4a0cb
 	github.com/zcalusic/sysinfo v1.0.2
 	golang.org/x/crypto v0.57.0 // indirect
