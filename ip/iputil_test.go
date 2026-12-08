@@ -234,3 +234,10 @@ func TestToFQDN(t *testing.T) {
 	require.Nil(t, err, "couldn't retrieve ip")
 	require.NotNil(t, fqdns)
 }
+
+// An IPv6 address must not get an IPv4 /32 mask appended.
+func TestAsIPV4CIDRLeavesIPv6Alone(t *testing.T) {
+	require.Equal(t, "192.0.2.1/32", AsIPV4CIDR("192.0.2.1"))
+	require.Equal(t, "2001:db8::1", AsIPV4CIDR("2001:db8::1"))
+	require.Equal(t, "10.0.0.0/8", AsIPV4CIDR("10.0.0.0/8"))
+}
