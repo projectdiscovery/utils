@@ -92,9 +92,10 @@ func SetBufferSize(size int64) {
 // If max is less than [DefaultMaxLargeBuffers], it will be set to
 // [DefaultMaxLargeBuffers].
 func SetMaxLargeBuffers(max int) {
-	if maxLargeBuffers < DefaultMaxLargeBuffers {
-		maxLargeBuffers = DefaultMaxLargeBuffers
+	if max < DefaultMaxLargeBuffers {
+		max = DefaultMaxLargeBuffers
 	}
+	maxLargeBuffers = max
 
 	resetBuffer()
 }

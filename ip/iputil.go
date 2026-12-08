@@ -262,7 +262,7 @@ func AsIPV6IpNet(IPV6 string) *net.IPNet {
 
 // AsIPV4CIDR converts ipv4 ip to cidr string
 func AsIPV4CIDR(IPV4 string) string {
-	if IsIP(IPV4) {
+	if IsIPv4(IPV4) {
 		return IPV4 + "/32"
 	}
 	return IPV4
