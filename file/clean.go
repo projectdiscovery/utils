@@ -104,7 +104,7 @@ func SafeOpenWrite(path string) (*os.File, error) {
 		return nil, err
 	}
 	_ = FixMissingDirs(abs)
-	return os.OpenFile(abs, os.O_CREATE|os.O_WRONLY, DefaultFilePermission)
+	return os.OpenFile(abs, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, DefaultFilePermission)
 }
 
 // SafeWriteFile writes data to a file after cleaning the path
