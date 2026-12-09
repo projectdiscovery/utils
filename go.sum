@@ -237,6 +237,8 @@ github.com/projectdiscovery/fastdialer v0.6.6 h1:o/vd70eCUuL2vi/cBnO5mgag3t8purJ
 github.com/projectdiscovery/fastdialer v0.6.6/go.mod h1:PNtJ406jGVLmhSlK0M2TBIhPqYt1YbGAbHLnfK+gq1U=
 github.com/projectdiscovery/fdmax v0.0.8 h1:CP9Tx6/+/z1+1+mRDWbSdnnzIOBYGmZCq0moMMXffIM=
 github.com/projectdiscovery/fdmax v0.0.8/go.mod h1:k/kuL6YT7Y+iB9yCbFA9ogn4G0L2bivRWWRFSK944aM=
+github.com/projectdiscovery/gcache v0.0.0-20241015120333-12546c6e3f4c h1:s+lLAlrOrgwlPZQ9DFqNw+kia2nteKnJZ2Ek313yoUc=
+github.com/projectdiscovery/gcache v0.0.0-20241015120333-12546c6e3f4c/go.mod h1:rN35/D3lVx2YDeENFFz06uj8j3XIqK1Ym9XcISF5fzg=
 github.com/projectdiscovery/gologger v1.1.78 h1:cAd2YFb6D9ldj4IjNY66QeNi61HyOZoa6SaDXrDV7mE=
 github.com/projectdiscovery/gologger v1.1.78/go.mod h1:8HP9RTUOciVhkR3GdevFuzuk0teGrAYEPr31HxFS27U=
 github.com/projectdiscovery/hmap v0.0.108 h1:qTGSFOSUwZ93EznVWC+eCSKxSf9eRHqhvZrh27aA6Nc=
