@@ -273,9 +273,15 @@ func LongestRepeatingSequence(s string) LongestSequence {
 		}
 	}
 
+	count := 0
+	if sequence != "" {
+		// strings.Count(s, "") returns len(s)+1, a bogus count
+		count = strings.Count(s, sequence)
+	}
+
 	return LongestSequence{
 		Sequence: sequence,
-		Count:    strings.Count(s, sequence),
+		Count:    count,
 	}
 }
 
