@@ -96,9 +96,12 @@ func listenLoopback(t *testing.T) net.Listener {
 // that refuse connections. Every listener is opened before any is closed, so
 // the dead addresses cannot collide with each other or the alive ones.
 //
-// A dead port is only reserved by being closed, so another test's listener
-// could still be handed it before it is dialed; the window is tiny and
-// accepted rather than solved with platform-specific socket code.
+// Tests that call loopbackProxies must not run in parallel. Closing a dead
+// port's listener frees the port, and Linux gives each listener on port 0 a
+// random port out of a few thousand, so a parallel test could take a dead
+// port before it is dialed and GetAnyAliveProxy would find it alive (#885).
+// A listener in another process could still take one; that window is tiny
+// and accepted rather than solved with platform-specific socket code.
 func loopbackProxies(t *testing.T, aliveCount, deadCount int) ([]string, []string) {
 	t.Helper()
 
@@ -161,15 +164,12 @@ func requireNoLeakedGoroutines(t *testing.T, baseline int) {
 	}
 }
 
+// Sequential: see loopbackProxies (#885).
 func TestGetAnyAliveProxyAllDead(t *testing.T) {
-	t.Parallel()
-
 	// 8 is ProxyProbeConcurrency and 10 is the first count where the
 	// producer observes a cancelled context after its semaphore wait.
 	for _, n := range []int{1, 8, 9, 10, 11, 50} {
 		t.Run(strconv.Itoa(n), func(t *testing.T) {
-			t.Parallel()
-
 			_, dead := loopbackProxies(t, 0, n)
 
 			requireAllDead(t, callGetAnyAliveProxy(t, dead...))
@@ -177,16 +177,14 @@ func TestGetAnyAliveProxyAllDead(t *testing.T) {
 	}
 }
 
+// Sequential: see loopbackProxies (#885).
+//
 // An alive proxy behind dead ones must be found. 3 dead proxies fit in the
 // default concurrency; 20 and 50 make the producer wait for probe slots while
 // earlier dead results are already coming in.
 func TestGetAnyAliveProxyAliveAfterDead(t *testing.T) {
-	t.Parallel()
-
 	for _, deadBefore := range []int{3, 20, 50} {
 		t.Run(strconv.Itoa(deadBefore), func(t *testing.T) {
-			t.Parallel()
-
 			alive, dead := loopbackProxies(t, 1, deadBefore+5)
 			proxies := slices.Concat(dead[:deadBefore], alive, dead[deadBefore:])
 
@@ -195,26 +193,20 @@ func TestGetAnyAliveProxyAliveAfterDead(t *testing.T) {
 	}
 }
 
+// Sequential: see loopbackProxies (#885).
 func TestGetAnyAliveProxyFirstAlive(t *testing.T) {
-	t.Parallel()
-
 	alive, _ := loopbackProxies(t, 1, 0)
 
 	requireAlive(t, callGetAnyAliveProxy(t, alive...), alive[0])
 }
 
+// Sequential: see loopbackProxies (#885).
 func TestGetAnyAliveProxyInvalidURLs(t *testing.T) {
-	t.Parallel()
-
 	t.Run("only invalid", func(t *testing.T) {
-		t.Parallel()
-
 		requireAllDead(t, callGetAnyAliveProxy(t, invalidProxies(30)...), "invalid proxy format")
 	})
 
 	t.Run("invalid then alive", func(t *testing.T) {
-		t.Parallel()
-
 		alive, _ := loopbackProxies(t, 1, 0)
 		proxies := slices.Concat(invalidProxies(30), alive)
 
@@ -222,8 +214,6 @@ func TestGetAnyAliveProxyInvalidURLs(t *testing.T) {
 	})
 
 	t.Run("invalid and dead mixed", func(t *testing.T) {
-		t.Parallel()
-
 		_, dead := loopbackProxies(t, 0, 15)
 		proxies := slices.Concat(invalidProxies(15), dead)
 
