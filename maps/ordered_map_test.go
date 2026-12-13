@@ -688,6 +688,39 @@ func TestOrderedMapUnmarshalWhileIterating(t *testing.T) {
 	require.Equal(t, `{"b":5,"x":1}`, string(data))
 }
 
+func TestOrderedMapUnmarshalNull(t *testing.T) {
+	t.Parallel()
+
+	omap := NewOrderedMap[string, int]()
+	omap.Set("a", 1)
+
+	require.NoError(t, json.Unmarshal([]byte("null"), &omap))
+
+	require.Equal(t, []string{"a"}, orderedMapKeys(&omap))
+	require.Equal(t, 1, omap.Len())
+
+	value, ok := omap.Get("a")
+	require.True(t, ok)
+	require.Equal(t, 1, value)
+
+	require.NotPanics(t, func() { omap.Set("b", 2) })
+	require.Equal(t, []string{"a", "b"}, orderedMapKeys(&omap))
+
+	var wrapper struct {
+		Map OrderedMap[string, int] `json:"map"`
+	}
+	wrapper.Map = NewOrderedMap[string, int]()
+
+	require.NoError(t, json.Unmarshal([]byte(`{"map":null}`), &wrapper))
+	require.True(t, wrapper.Map.IsEmpty())
+
+	data, err := json.Marshal(&wrapper.Map)
+	require.NoError(t, err)
+	require.Equal(t, `{}`, string(data))
+
+	require.NotPanics(t, func() { wrapper.Map.Set("c", 3) })
+}
+
 // UnmarshalJSON keeps repeated keys of a JSON object in keys, which is outside
 // what OrderedMap guarantees. These tests pin the behavior of the read and
 // Delete paths for such a map.
