@@ -9,8 +9,11 @@ import (
 	"log"
 	"net"
 	"net/http/httptest"
+	"os"
 	"strconv"
+	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 
 	gojarm "github.com/projectdiscovery/jarm-go"    //nolint:depguard // the module's own dependency
@@ -18,10 +21,12 @@ import (
 	"github.com/stretchr/testify/require"           //nolint:depguard // used by the repo's other tests
 )
 
-// countingDialer counts the connections it opened.
-type countingDialer struct{ opened atomic.Int64 }
+// countingDialer counts the dial attempts and the connections they opened.
+type countingDialer struct{ attempts, opened atomic.Int64 }
 
 func (c *countingDialer) Dial(ctx context.Context, network, address string) (net.Conn, error) {
+	c.attempts.Add(1)
+
 	var d net.Dialer
 
 	conn, err := d.DialContext(ctx, network, address)
@@ -95,14 +100,237 @@ func TestOneConnectionPerProbe(t *testing.T) {
 	require.EqualValues(t, len(gojarm.GetProbes(host, port)), counter.opened.Load())
 }
 
-func TestFailedDialIsPartOfTheHash(t *testing.T) {
+func listen(t *testing.T) net.Listener {
+	t.Helper()
+
+	var lc net.ListenConfig
+
+	listener, err := lc.Listen(t.Context(), "tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+
+	return listener
+}
+
+// rawServer calls handle for every accepted connection. n counts the
+// connections from 1.
+func rawServer(t *testing.T, handle func(n int64, c net.Conn)) string {
+	t.Helper()
+
+	listener := listen(t)
+
+	var (
+		lock    sync.Mutex
+		conns   []net.Conn
+		counter atomic.Int64
+	)
+
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+
+			lock.Lock()
+
+			conns = append(conns, conn)
+
+			lock.Unlock()
+
+			go handle(counter.Add(1), conn)
+		}
+	}()
+
+	t.Cleanup(func() {
+		_ = listener.Close()
+
+		lock.Lock()
+		defer lock.Unlock()
+
+		for _, conn := range conns {
+			_ = conn.Close()
+		}
+	})
+
+	return listener.Addr().String()
+}
+
+// closeAfterRead reads the probe, then closes the connection.
+func closeAfterRead(_ int64, c net.Conn) {
+	_, _ = c.Read(make([]byte, 4096))
+	_ = c.Close()
+}
+
+// resetAfterRead reads the probe, then resets the connection.
+func resetAfterRead(_ int64, conn net.Conn) {
+	_, _ = conn.Read(make([]byte, 4096))
+
+	if tc, ok := conn.(*net.TCPConn); ok {
+		_ = tc.SetLinger(0)
+	}
+
+	_ = conn.Close()
+}
+
+func TestClosedPortIsAnError(t *testing.T) {
+	t.Parallel()
+
+	listener := listen(t)
+
+	host, port := hostPort(t, listener.Addr().String())
+	require.NoError(t, listener.Close())
+
+	var counter countingDialer
+
+	hash, err := jarm.HashWithDialer(&counter, host, port, 1)
+	require.Error(t, err)
+	require.Equal(t, gojarm.ZeroHash, hash)
+	require.EqualValues(t, 1, counter.attempts.Load(), "gave up after the first refused dial")
+}
+
+func TestSilentServerIsAnError(t *testing.T) {
+	t.Parallel()
+
+	host, port := hostPort(t, rawServer(t, func(int64, net.Conn) {}))
+
+	var counter countingDialer
+
+	hash, err := jarm.HashWithDialer(&counter, host, port, 1)
+	require.ErrorIs(t, err, os.ErrDeadlineExceeded)
+	require.Equal(t, gojarm.ZeroHash, hash)
+	require.EqualValues(t, 1, counter.opened.Load(), "gave up after the first timed-out probe")
+}
+
+func TestTimeoutOnOneProbeIsAnError(t *testing.T) {
+	t.Parallel()
+
+	const silentProbe = 5
+
+	host, port := hostPort(t, rawServer(t, func(n int64, c net.Conn) {
+		if n != silentProbe {
+			closeAfterRead(n, c)
+		}
+	}))
+
+	var counter countingDialer
+
+	hash, err := jarm.HashWithDialer(&counter, host, port, 1)
+	require.ErrorIs(t, err, os.ErrDeadlineExceeded)
+	require.ErrorContains(t, err, "probe 5 of 10")
+	require.Equal(t, gojarm.ZeroHash, hash)
+	require.EqualValues(t, silentProbe, counter.opened.Load())
+}
+
+func TestRejectedProbesAreTheFingerprint(t *testing.T) {
+	t.Parallel()
+
+	for name, addr := range map[string]string{
+		"eof":   rawServer(t, closeAfterRead),
+		"reset": rawServer(t, resetAfterRead),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			host, port := hostPort(t, addr)
+
+			hash, err := jarm.HashWithDialer(nil, host, port, 1)
+			require.NoError(t, err)
+			require.Equal(t, gojarm.ZeroHash, hash)
+		})
+	}
+}
+
+func TestTLS13OnlyServerHasAFullHash(t *testing.T) {
+	t.Parallel()
+
+	host, port := hostPort(t, tlsServer(t, tls.VersionTLS13))
+
+	hash, err := jarm.HashWithDialer(nil, host, port, 1)
+	require.NoError(t, err)
+	require.Len(t, hash, 62)
+	require.NotEqual(t, gojarm.ZeroHash, hash)
+}
+
+func TestFailedDialIsAnError(t *testing.T) {
 	t.Parallel()
 
 	host, port := hostPort(t, tlsServer(t, tls.VersionTLS10))
 	dialer := &failingDialer{failOn: 3, calls: atomic.Int64{}}
 
 	hash, err := jarm.HashWithDialer(dialer, host, port, 1)
+	require.ErrorIs(t, err, errDialFailed)
+	require.ErrorContains(t, err, "probe 3 of 10")
+	require.Equal(t, gojarm.ZeroHash, hash)
+	require.EqualValues(t, 3, dialer.calls.Load(), "gave up after the first failed dial")
+}
+
+// resetDialer makes the write on its failOn-th connection fail with
+// ECONNRESET, as on a server that resets on accept.
+type resetDialer struct {
+	failOn int64
+	calls  atomic.Int64
+}
+
+type resetConn struct{ net.Conn }
+
+func (c *resetConn) Write([]byte) (int, error) {
+	_ = c.Close()
+
+	return 0, syscall.ECONNRESET
+}
+
+func (r *resetDialer) Dial(ctx context.Context, network, address string) (net.Conn, error) {
+	var d net.Dialer
+
+	conn, err := d.DialContext(ctx, network, address)
+	if err != nil {
+		return nil, fmt.Errorf("dial: %w", err)
+	}
+
+	if r.calls.Add(1) == r.failOn {
+		return &resetConn{Conn: conn}, nil
+	}
+
+	return conn, nil
+}
+
+func TestWriteResetIsAnAnswer(t *testing.T) {
+	t.Parallel()
+
+	host, port := hostPort(t, tlsServer(t, tls.VersionTLS10))
+	dialer := &resetDialer{failOn: 3, calls: atomic.Int64{}}
+
+	hash, err := jarm.HashWithDialer(dialer, host, port, 1)
 	require.NoError(t, err)
 	require.Len(t, hash, 62)
 	require.NotEqual(t, gojarm.ZeroHash, hash)
+}
+
+// timeoutDialer returns connections whose write times out.
+type timeoutDialer struct{}
+
+type timeoutConn struct{ net.Conn }
+
+func (*timeoutConn) Write([]byte) (int, error) { return 0, os.ErrDeadlineExceeded }
+
+func (timeoutDialer) Dial(ctx context.Context, network, address string) (net.Conn, error) {
+	var d net.Dialer
+
+	conn, err := d.DialContext(ctx, network, address)
+	if err != nil {
+		return nil, fmt.Errorf("dial: %w", err)
+	}
+
+	return &timeoutConn{Conn: conn}, nil
+}
+
+func TestWriteTimeoutIsAnError(t *testing.T) {
+	t.Parallel()
+
+	host, port := hostPort(t, tlsServer(t, tls.VersionTLS10))
+
+	hash, err := jarm.HashWithDialer(timeoutDialer{}, host, port, 1)
+	require.ErrorIs(t, err, os.ErrDeadlineExceeded)
+	require.ErrorContains(t, err, "probe 1 of 10: write: ")
+	require.Equal(t, gojarm.ZeroHash, hash)
 }
