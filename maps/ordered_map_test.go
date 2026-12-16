@@ -719,6 +719,20 @@ func TestOrderedMapUnmarshalNull(t *testing.T) {
 	require.Equal(t, `{}`, string(data))
 
 	require.NotPanics(t, func() { wrapper.Map.Set("c", 3) })
+
+	var zeroWrapper struct {
+		Map OrderedMap[string, int] `json:"map"`
+	}
+
+	require.NoError(t, json.Unmarshal([]byte(`{"map":null}`), &zeroWrapper))
+	require.True(t, zeroWrapper.Map.IsEmpty())
+
+	data, err = json.Marshal(&zeroWrapper.Map)
+	require.NoError(t, err)
+	require.Equal(t, `{}`, string(data))
+
+	require.NotPanics(t, func() { zeroWrapper.Map.Set("c", 3) })
+	require.Equal(t, []string{"c"}, orderedMapKeys(&zeroWrapper.Map))
 }
 
 // UnmarshalJSON keeps repeated keys of a JSON object in keys, which is outside
