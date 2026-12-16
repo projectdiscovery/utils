@@ -11,8 +11,16 @@ import (
 	connpool "github.com/projectdiscovery/utils/conn/connpool"
 )
 
-// PoolCount defines how many connection are kept in the pool
+// PoolCount scales the overall time budget of HashWithDialer, which is
+// duration × PoolCount seconds.
 var PoolCount = 3
+
+// replyBufSize is the most bytes read from the reply to a probe.
+const replyBufSize = 1484
+
+// noAnswer is the fingerprint part of a probe that gets no usable reply, as
+// in the reference implementation.
+const noAnswer = "|||"
 
 // fingerprint probes a single host/port
 func HashWithDialer(dialer connpool.Dialer, host string, port int, duration int) (string, error) {
@@ -23,42 +31,65 @@ func HashWithDialer(dialer connpool.Dialer, host string, port int, duration int)
 	ctx, cancel := context.WithTimeout(context.Background(), (time.Duration(duration*PoolCount) * time.Second))
 	defer cancel()
 
-	// using connection pool as we need multiple probes
-	pool, err := connpool.NewOneTimePool(ctx, addr, PoolCount)
-	if err != nil {
-		return "", err
-	}
-	pool.Dialer = dialer
-
-	defer func() { _ = pool.Close() }()
-	go func() { _ = pool.Run() }()
-
 	for _, probe := range gojarm.GetProbes(host, port) {
-		conn, err := pool.Acquire(ctx)
+		conn, err := dial(ctx, dialer, addr)
 		if err != nil {
+			results = append(results, noAnswer)
+
 			continue
 		}
-		if conn == nil {
-			continue
-		}
-		_ = conn.SetWriteDeadline(time.Now().Add(timeout))
-		_, err = conn.Write(gojarm.BuildProbe(probe))
-		if err != nil {
-			results = append(results, "")
-			_ = conn.Close()
-			continue
-		}
-		_ = conn.SetReadDeadline(time.Now().Add(timeout))
-		buff := make([]byte, 1484)
-		_, _ = conn.Read(buff)
-		_ = conn.Close()
-		ans, err := gojarm.ParseServerHello(buff, probe)
-		if err != nil {
-			results = append(results, "")
-			continue
-		}
-		results = append(results, ans)
+
+		results = append(results, sendProbe(conn, probe, timeout))
 	}
+
 	hash := gojarm.RawHashToFuzzyHash(strings.Join(results, ","))
 	return hash, nil
+}
+
+// dial opens a new connection to addr, using dialer when it is not nil.
+func dial(ctx context.Context, dialer connpool.Dialer, addr string) (net.Conn, error) {
+	var (
+		conn net.Conn
+		err  error
+	)
+
+	if dialer != nil {
+		conn, err = dialer.Dial(ctx, "tcp", addr)
+	} else {
+		var d net.Dialer
+
+		conn, err = d.DialContext(ctx, "tcp", addr)
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("dial: %w", err)
+	}
+
+	return conn, nil
+}
+
+// sendProbe sends probe over conn, reads the reply, and closes conn. It
+// returns the raw fingerprint part, or "" when the probe could not be sent
+// or the reply could not be parsed.
+func sendProbe(conn net.Conn, probe gojarm.JarmProbeOptions, timeout time.Duration) string {
+	defer func() { _ = conn.Close() }()
+
+	_ = conn.SetWriteDeadline(time.Now().Add(timeout))
+
+	_, err := conn.Write(gojarm.BuildProbe(probe))
+	if err != nil {
+		return ""
+	}
+
+	_ = conn.SetReadDeadline(time.Now().Add(timeout))
+
+	buff := make([]byte, replyBufSize)
+	_, _ = conn.Read(buff)
+
+	ans, err := gojarm.ParseServerHello(buff, probe)
+	if err != nil {
+		return ""
+	}
+
+	return ans
 }
