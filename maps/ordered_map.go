@@ -216,6 +216,16 @@ type tempStruct[k comparable] struct {
 
 // UnmarshalJSON unmarshals the OrderedMap from JSON
 func (o *OrderedMap[k, v]) UnmarshalJSON(data []byte) error {
+	// a JSON null leaves the map unchanged, as encoding/json expects of an
+	// Unmarshaler. Decoding it below would set m to nil, so that a later Set
+	// panics, and gjson would add an empty key for the null literal.
+	if string(bytes.TrimSpace(data)) == "null" {
+		if o.m == nil {
+			o.m = map[k]v{}
+		}
+		return nil
+	}
+
 	// init
 	o.m = map[k]v{}
 
