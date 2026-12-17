@@ -2,8 +2,10 @@ package jarm
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"strings"
@@ -111,9 +113,16 @@ func runProbe(
 
 	buff := make([]byte, replyBufSize)
 
-	_, err = conn.Read(buff)
+	n, err := conn.Read(buff)
 	if errors.Is(err, os.ErrDeadlineExceeded) {
 		return "", fmt.Errorf("read: %w", err)
+	}
+
+	if n > 0 && buff[0] == 22 {
+		_, err = readRecord(conn, buff, n)
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			return "", fmt.Errorf("read: %w", err)
+		}
 	}
 
 	ans, err := gojarm.ParseServerHello(buff, probe)
@@ -122,4 +131,30 @@ func runProbe(
 	}
 
 	return ans, nil
+}
+
+// readRecord finishes a TLS handshake record that the first read only
+// started. Other errors are left to the parser as part of the server's
+// answer.
+func readRecord(conn net.Conn, buff []byte, n int) (int, error) {
+	for n < 5 {
+		m, err := conn.Read(buff[n:5])
+		n += m
+
+		if err != nil {
+			return n, err
+		}
+	}
+
+	total := 5 + int(binary.BigEndian.Uint16(buff[3:5]))
+	if total > n && total <= len(buff) {
+		m, err := io.ReadFull(conn, buff[n:total])
+		n += m
+
+		if err != nil {
+			return n, err
+		}
+	}
+
+	return n, nil
 }

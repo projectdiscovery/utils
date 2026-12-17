@@ -3,6 +3,7 @@ package jarm_test
 import (
 	"context"
 	"crypto/tls"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"time"
 
 	gojarm "github.com/projectdiscovery/jarm-go"    //nolint:depguard // the module's own dependency
 	"github.com/projectdiscovery/utils/crypto/jarm" //nolint:depguard // package under test
@@ -333,4 +335,93 @@ func TestWriteTimeoutIsAnError(t *testing.T) {
 	require.ErrorIs(t, err, os.ErrDeadlineExceeded)
 	require.ErrorContains(t, err, "probe 1 of 10: write: ")
 	require.Equal(t, gojarm.ZeroHash, hash)
+}
+
+// splitConn returns data in two reads, splitting at split.
+type splitConn struct {
+	net.Conn
+	data  []byte
+	split int
+	off   int
+}
+
+func (c *splitConn) Read(b []byte) (int, error) {
+	if c.off == len(c.data) {
+		return 0, io.EOF
+	}
+
+	end := len(c.data)
+	if c.off < c.split && c.split < len(c.data) {
+		end = c.split
+	}
+	if end-c.off > len(b) {
+		end = c.off + len(b)
+	}
+
+	n := copy(b, c.data[c.off:end])
+	c.off += n
+
+	return n, nil
+}
+
+func (*splitConn) Write(b []byte) (int, error) { return len(b), nil }
+
+func (*splitConn) Close() error { return nil }
+
+func (*splitConn) SetDeadline(time.Time) error { return nil }
+
+func (*splitConn) SetReadDeadline(time.Time) error { return nil }
+
+func (*splitConn) SetWriteDeadline(time.Time) error { return nil }
+
+type splitDialer struct {
+	data  []byte
+	split int
+}
+
+func (d *splitDialer) Dial(context.Context, string, string) (net.Conn, error) {
+	return &splitConn{data: d.data, split: d.split}, nil
+}
+
+// testServerHello returns a ServerHello record that ParseServerHello accepts.
+func testServerHello() []byte {
+	payload := 90
+	hello := make([]byte, 5+payload)
+
+	hello[0] = 22
+	hello[1] = 3
+	hello[2] = 3
+	binary.BigEndian.PutUint16(hello[3:5], uint16(payload))
+	hello[5] = 2
+	hello[9] = 3
+	hello[10] = 3
+	hello[44] = 0x13
+	hello[45] = 0x01
+	binary.BigEndian.PutUint16(hello[47:49], 4)
+
+	return hello
+}
+
+func TestSplitServerHelloHasTheSameHash(t *testing.T) {
+	t.Parallel()
+
+	reply := testServerHello()
+
+	whole, err := jarm.HashWithDialer(&splitDialer{data: reply, split: len(reply)}, "example.com", 443, 1)
+	require.NoError(t, err)
+	require.Len(t, whole, 62)
+	require.NotEqual(t, gojarm.ZeroHash, whole)
+
+	for name, split := range map[string]int{
+		"header":  3,
+		"payload": 20,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			hash, err := jarm.HashWithDialer(&splitDialer{data: reply, split: split}, "example.com", 443, 1)
+			require.NoError(t, err)
+			require.Equal(t, whole, hash)
+		})
+	}
 }
