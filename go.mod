@@ -25,7 +25,7 @@ require (
 	github.com/minio/selfupdate v0.6.1-0.20230907112617-f11e74f84ca7
 	github.com/pkg/errors v0.9.1
 	github.com/projectdiscovery/blackrock v0.0.4
-	github.com/projectdiscovery/fdmax v0.0.8
+	github.com/projectdiscovery/fdmax v0.0.9
 	github.com/projectdiscovery/gcache v0.0.0-20241015120333-12546c6e3f4c
 	github.com/projectdiscovery/jarm-go v0.0.0-20260910160638-430e2bae86f6
 	github.com/projectdiscovery/machineid v0.0.0-20250715113114-c77eb3567582
@@ -42,7 +42,7 @@ require (
 	golang.org/x/exp v0.0.0-20250106191152-7588d65b2ba8
 	golang.org/x/oauth2 v0.30.0
 	golang.org/x/sync v0.23.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 	golang.org/x/text v0.42.0
 	gopkg.in/yaml.v3 v3.0.1
 )
@@ -79,9 +79,9 @@ require (
 	github.com/nxadm/tail v1.4.11 // indirect
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect
 	github.com/power-devops/perfstat v0.0.0-20240221224432-82ca36839d55 // indirect
-	github.com/projectdiscovery/fastdialer v0.6.7 // indirect
-	github.com/projectdiscovery/networkpolicy v0.1.62 // indirect
-	github.com/projectdiscovery/retryabledns v1.1.0 // indirect
+	github.com/projectdiscovery/fastdialer v0.6.8 // indirect
+	github.com/projectdiscovery/networkpolicy v0.1.63 // indirect
+	github.com/projectdiscovery/retryabledns v1.1.1 // indirect
 	github.com/refraction-networking/utls v1.8.2 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/standard-webhooks/standard-webhooks/libraries v0.0.1 // indirect
@@ -117,9 +117,9 @@ require (
 	github.com/ebitengine/purego v0.10.0
 	github.com/google/go-querystring v1.2.0 // indirect
 	github.com/gorilla/css v1.0.1 // indirect
-	github.com/projectdiscovery/gologger v1.1.79
-	github.com/projectdiscovery/hmap v0.0.108
-	github.com/projectdiscovery/retryablehttp-go v1.3.39
+	github.com/projectdiscovery/gologger v1.1.80
+	github.com/projectdiscovery/hmap v0.0.109
+	github.com/projectdiscovery/retryablehttp-go v1.3.40
 	github.com/weppos/publicsuffix-go v0.50.4-0.20260918082853-3c3d7dc4a0cb
 	github.com/zcalusic/sysinfo v1.0.2
 	golang.org/x/crypto v0.57.0 // indirect
