@@ -49,6 +49,7 @@ var presets = map[string]string{
 	"openrouter":      "https://openrouter.ai/api/v1",
 	"opper":           "https://api.opper.ai/v3/compat",
 	"orcarouter":      "https://api.orcarouter.ai/v1",
+	"nodecode":        "https://api.nodecode.ai/v1",
 	"together":        "https://api.together.xyz/v1",
 	ProviderJev:       "https://api.typesafe.ai/v1",
 }
@@ -60,6 +61,7 @@ var hostedPresets = map[string]struct{}{
 	"openrouter": {},
 	"opper":      {},
 	"orcarouter": {},
+	"nodecode":   {},
 	"together":   {},
 	ProviderJev:  {},
 }
