@@ -387,3 +387,13 @@ func TestSpecificSQLInjectionPath(t *testing.T) {
 	t.Log("✓ Spaces re-encoded as percent-20 (not +)")
 	t.Log("✓ ? encoded as percent-3F (has special meaning in paths)")
 }
+
+func TestEncodeControlCharacters(t *testing.T) {
+	// every control character below 0x20 must be percent encoded, not only the first 19
+	for r := rune(0); r < 0x20; r++ {
+		in := "a" + string(r) + "b"
+		want := "a%" + getasciihex(r) + "b"
+		require.Equalf(t, want, ParamEncode(in), "ParamEncode(%q)", in)
+		require.Equalf(t, want, PathEncode(in), "PathEncode(%q)", in)
+	}
+}
