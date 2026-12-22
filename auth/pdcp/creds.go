@@ -18,6 +18,7 @@ import (
 	fileutil "github.com/projectdiscovery/utils/file"
 	folderutil "github.com/projectdiscovery/utils/folder"
 	urlutil "github.com/projectdiscovery/utils/url"
+	"golang.org/x/net/idna"
 	"gopkg.in/yaml.v3"
 )
 
@@ -81,7 +82,7 @@ func checkRedirect(req *http.Request, via []*http.Request) error {
 // isDomainOrSubdomain reports whether sub is parent or a subdomain of it. An
 // IP address has no subdomains.
 func isDomainOrSubdomain(sub, parent string) bool {
-	sub, parent = strings.ToLower(sub), strings.ToLower(parent)
+	sub, parent = normalizeHost(sub), normalizeHost(parent)
 	if sub == parent {
 		return true
 	}
@@ -89,6 +90,16 @@ func isDomainOrSubdomain(sub, parent string) bool {
 		return false
 	}
 	return strings.HasSuffix(sub, "."+parent)
+}
+
+// normalizeHost lowercases host, drops one trailing root dot and converts an
+// internationalized name to its ASCII form, so that equal names compare equal.
+func normalizeHost(host string) string {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	if ascii, err := idna.Lookup.ToASCII(host); err == nil {
+		return ascii
+	}
+	return host
 }
 
 type PDCPCredentials struct {
