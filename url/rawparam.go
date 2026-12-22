@@ -191,7 +191,7 @@ func URLEncodeWithEscapes(data string, charset ...rune) string {
 
 	for _, r := range data {
 		switch {
-		case r < rune(20):
+		case r < rune(0x20):
 			// control character
 			buff.WriteRune('%')
 			buff.WriteString(getasciihex(r)) // 2 digit hex
@@ -294,7 +294,7 @@ func pathEncodeWithEscapes(data string) string {
 
 	for _, r := range data {
 		switch {
-		case r < rune(20):
+		case r < rune(0x20):
 			// control character
 			buff.WriteRune('%')
 			buff.WriteString(getasciihex(r))
