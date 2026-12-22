@@ -43,15 +43,15 @@ var (
 		"::1/128",        // Loopback
 		"64:ff9b::/96",   // IPv4/IPv6 translation (RFC 6052)
 		"64:ff9b:1::/48", // Local-use IPv4/IPv6 translation (RFC 8215)
-		"100::/64",      // Discard prefix (RFC 6666)
-		"2001::/32",     // Teredo tunneling
-		"2001:10::/28",  // Deprecated (previously ORCHID)
-		"2001:20::/28",  // ORCHIDv2
-		"2001:db8::/32", // Addresses used in documentation and example source code
-		"2002::/16",     // 6to4
-		"fc00::/7",      // Unique local address
-		"fe80::/10",     // Link-local address
-		"ff00::/8",      // Multicast
+		"100::/64",       // Discard prefix (RFC 6666)
+		"2001::/32",      // Teredo tunneling
+		"2001:10::/28",   // Deprecated (previously ORCHID)
+		"2001:20::/28",   // ORCHIDv2
+		"2001:db8::/32",  // Addresses used in documentation and example source code
+		"2002::/16",      // 6to4
+		"fc00::/7",       // Unique local address
+		"fe80::/10",      // Link-local address
+		"ff00::/8",       // Multicast
 	}
 
 	ipv4, ipv6 []*net.IPNet
