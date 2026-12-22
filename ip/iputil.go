@@ -129,6 +129,9 @@ func IsIPv4(ips ...interface{}) bool {
 			if !isIP4 {
 				return false
 			}
+		default:
+			// only strings and net.IP can hold an address
+			return false
 		}
 	}
 
@@ -201,6 +204,9 @@ func IsIPv6(ips ...interface{}) bool {
 			if !isIP6 {
 				return false
 			}
+		default:
+			// only strings and net.IP can hold an address
+			return false
 		}
 	}
 
