@@ -235,8 +235,11 @@ func (o *OrderedParams) Decode(raw string) {
 func splitSegments(raw string) []string {
 	var segments []string
 	var buf bytes.Buffer
-	for _, r := range raw {
-		switch r {
+	// walk bytes, not runes: ranging over a string turns every invalid
+	// utf-8 byte into U+FFFD and the original bytes are lost
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		switch c {
 		case '&':
 			segments = append(segments, buf.String())
 			buf.Reset()
@@ -246,9 +249,9 @@ func splitSegments(raw string) []string {
 				buf.Reset()
 				continue
 			}
-			buf.WriteRune(r)
+			buf.WriteByte(c)
 		default:
-			buf.WriteRune(r)
+			buf.WriteByte(c)
 		}
 	}
 	if buf.Len() > 0 {

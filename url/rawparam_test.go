@@ -387,3 +387,18 @@ func TestSpecificSQLInjectionPath(t *testing.T) {
 	t.Log("✓ Spaces re-encoded as percent-20 (not +)")
 	t.Log("✓ ? encoded as percent-3F (has special meaning in paths)")
 }
+
+func TestDecodeKeepsInvalidUTF8(t *testing.T) {
+	raw := "a=\xff\xfe&b=1"
+
+	params := NewParams()
+	params.Decode(raw)
+	require.Equal(t, "\xff\xfe", params.Get("a"))
+	require.Equal(t, "1", params.Get("b"))
+
+	// the ordered variant promises an identical round trip
+	ordered := NewOrderedParams()
+	ordered.Decode(raw)
+	require.Equal(t, "\xff\xfe", ordered.Get("a"))
+	require.Equal(t, raw, ordered.Encode())
+}
