@@ -7,15 +7,18 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/projectdiscovery/retryablehttp-go"
 	"github.com/projectdiscovery/utils/env"
 	fileutil "github.com/projectdiscovery/utils/file"
 	folderutil "github.com/projectdiscovery/utils/folder"
 	urlutil "github.com/projectdiscovery/utils/url"
+	"golang.org/x/net/idna"
 	"gopkg.in/yaml.v3"
 )
 
@@ -44,7 +47,7 @@ func newAPIClient() *retryablehttp.Client {
 	transport.DialTLSContext = nil
 	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 	opts := retryablehttp.DefaultOptionsSingle
-	opts.HttpClient = &http.Client{Transport: transport}
+	opts.HttpClient = &http.Client{Transport: transport, CheckRedirect: checkRedirect}
 	// a certificate error does not go away on retry
 	defaultRetry := retryablehttp.DefaultRetryPolicy()
 	opts.CheckRetry = func(ctx context.Context, resp *http.Response, err error) (bool, error) {
@@ -55,6 +58,53 @@ func newAPIClient() *retryablehttp.Client {
 		return defaultRetry(ctx, resp, err)
 	}
 	return retryablehttp.NewClient(opts)
+}
+
+// checkRedirect keeps the API key on the host the request was sent to.
+// net/http copies every header to a redirect target and drops only
+// Authorization, Cookie and the like when the host changes, so the X-Api-Key
+// header followed any redirect to another host. A redirect to the same host,
+// or to a subdomain of it, keeps it, as net/http does for its own sensitive
+// headers.
+func checkRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	if len(via) == 0 || req.URL == nil || via[0].URL == nil {
+		return nil
+	}
+	if !isDomainOrSubdomain(req.URL.Hostname(), via[0].URL.Hostname()) {
+		req.Header.Del(ApiKeyHeaderName)
+	}
+	return nil
+}
+
+// isDomainOrSubdomain reports whether sub is parent or a subdomain of it. An
+// IP address has no subdomains.
+func isDomainOrSubdomain(sub, parent string) bool {
+	sub, parent = normalizeHost(sub), normalizeHost(parent)
+	if sub == parent {
+		return true
+	}
+	// net.ParseIP rejects an IPv6 address with a zone, and a zone such as
+	// "::1%.api.example.com" would otherwise match by suffix, so a host with
+	// ":" or "%" is never a subdomain, as in net/http
+	if strings.ContainsAny(sub, ":%") || net.ParseIP(parent) != nil || net.ParseIP(sub) != nil {
+		return false
+	}
+	return strings.HasSuffix(sub, "."+parent)
+}
+
+// normalizeHost lowercases host, drops one trailing root dot and converts an
+// internationalized name to its ASCII form, so that equal names compare equal.
+func normalizeHost(host string) string {
+	// convert first, as net/http does before it dials: lowercasing first
+	// turns U+0130 into "i", so a name net/http dials as xn--... would
+	// compare equal to the request host
+	if ascii, err := idna.Lookup.ToASCII(host); err == nil {
+		host = ascii
+	}
+	return strings.TrimSuffix(strings.ToLower(host), ".")
 }
 
 type PDCPCredentials struct {
