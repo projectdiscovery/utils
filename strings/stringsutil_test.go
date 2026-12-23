@@ -385,6 +385,13 @@ func TestTruncate(t *testing.T) {
 		{test: "abcdefg", maxSize: 6, result: "abcdef"},
 		{test: "aaaa", maxSize: 20, result: "aaaa"},
 		{test: "aaaa", maxSize: 4, result: "aaaa"},
+		// a multi-byte character is never cut in half
+		{test: "héllo", maxSize: 2, result: "h"},
+		{test: "héllo", maxSize: 3, result: "hé"},
+		{test: "日本語", maxSize: 4, result: "日"},
+		{test: "日本語", maxSize: 2, result: ""},
+		// data that is not valid UTF-8 is cut at the byte limit
+		{test: "\xff\xfe\xfd\xfc", maxSize: 2, result: "\xff\xfe"},
 	}
 
 	for _, test := range tests {
