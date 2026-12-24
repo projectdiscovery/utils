@@ -251,9 +251,10 @@ func AsIPV4IpNet(IPV4 string) *net.IPNet {
 }
 
 // AsIPV6IpNet converts ipv6 cidr to net.IPNet pointer
+// A single ipv6 address becomes a /128 network that holds only that address.
 func AsIPV6IpNet(IPV6 string) *net.IPNet {
 	if IsIPv6(IPV6) {
-		IPV6 += "/64"
+		IPV6 += "/128"
 	}
 	_, network, err := net.ParseCIDR(IPV6)
 	if err != nil {
@@ -270,9 +271,11 @@ func AsIPV4CIDR(IPV4 string) string {
 	return IPV4
 }
 
-// AsIPV4CIDR converts ipv6 ip to cidr string
+// AsIPV6CIDR converts ipv6 ip to cidr string
 func AsIPV6CIDR(IPV6 string) string {
-	// todo
+	if IsIPv6(IPV6) {
+		return IPV6 + "/128"
+	}
 	return IPV6
 }
 
