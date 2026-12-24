@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // https://www.dotnetperls.com/between-before-after-go
@@ -302,12 +303,19 @@ func IsCTRLC(s string) bool {
 	return len(s) == 1 && s[0] == '\x03'
 }
 
-// Truncate a string to max length
+// Truncate a string to max length in bytes. A valid UTF-8 string is cut at
+// the last whole character that fits, so the result stays valid UTF-8 and
+// may be up to 3 bytes shorter than maxSize. Other data is cut at maxSize.
 func Truncate(data string, maxSize int) string {
-	if maxSize >= 0 && len(data) > maxSize {
-		return data[:maxSize]
+	if maxSize < 0 || len(data) <= maxSize {
+		return data
 	}
-	return data
+	if utf8.ValidString(data) {
+		for maxSize > 0 && !utf8.RuneStart(data[maxSize]) {
+			maxSize--
+		}
+	}
+	return data[:maxSize]
 }
 
 // IndexAny returns the index of the first instance of any of the specified substrings in s, or -1 if s does not contain any of the substrings.
