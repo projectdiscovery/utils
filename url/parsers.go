@@ -147,7 +147,7 @@ func absoluteURLParser(u *URL) (*URL, error) {
 		"//",
 	}
 	if strings.Contains(u.Original, SchemeSeparator) || strings.HasPrefix(u.Original, "//") {
-		if !strings.HasPrefix(u.Original, "//") && !stringsutil.HasPrefixAny(u.Original, allowedSchemes...) {
+		if !strings.HasPrefix(u.Original, "//") && !stringsutil.HasPrefixAnyI(u.Original, allowedSchemes...) {
 			return nil, errkit.Newf("failed to parse url got invalid scheme input=%v", u.Original)
 		}
 		u.IsRelative = false

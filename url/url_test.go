@@ -302,3 +302,26 @@ func TestTrimPort(t *testing.T) {
 		require.Equal(t, tt.str, u.String(), tt.input)
 	}
 }
+
+func TestParseSchemeIsCaseInsensitive(t *testing.T) {
+	testcases := []struct {
+		input    string
+		unsafe   bool
+		expected string
+	}{
+		{"HTTP://example.com/a", false, "http://example.com/a"},
+		{"Https://example.com:8443/a?b=c", false, "https://example.com:8443/a?b=c"},
+		{"WSS://example.com/socket", false, "wss://example.com/socket"},
+		{"HTTPS://example.com/%invalid", true, "https://example.com/%invalid"},
+	}
+	for _, tc := range testcases {
+		urlx, err := ParseURL(tc.input, tc.unsafe)
+		require.Nilf(t, err, "got error for url %v", tc.input)
+		require.Equal(t, "example.com", urlx.Hostname(), tc.input)
+		require.Equal(t, tc.expected, urlx.String(), tc.input)
+	}
+
+	// a scheme that is not allowed is still rejected in any case
+	_, err := Parse("GOPHER://example.com/")
+	require.NotNil(t, err)
+}
