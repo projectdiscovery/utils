@@ -123,7 +123,10 @@ func (p Params) Decode(raw string) {
 	}
 	arr := []string{}
 	var tbuff bytes.Buffer
-	for _, v := range raw {
+	// walk bytes, not runes: ranging over a string turns every invalid
+	// utf-8 byte into U+FFFD and the original value is lost
+	for i := 0; i < len(raw); i++ {
+		v := raw[i]
 		switch v {
 		case '&':
 			arr = append(arr, tbuff.String())
@@ -134,9 +137,9 @@ func (p Params) Decode(raw string) {
 				tbuff.Reset()
 				continue
 			}
-			tbuff.WriteRune(v)
+			tbuff.WriteByte(v)
 		default:
-			tbuff.WriteRune(v)
+			tbuff.WriteByte(v)
 		}
 	}
 	if tbuff.Len() > 0 {
