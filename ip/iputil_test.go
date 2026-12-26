@@ -241,3 +241,19 @@ func TestAsIPV4CIDRLeavesIPv6Alone(t *testing.T) {
 	require.Equal(t, "2001:db8::1", AsIPV4CIDR("2001:db8::1"))
 	require.Equal(t, "10.0.0.0/8", AsIPV4CIDR("10.0.0.0/8"))
 }
+
+func TestAsIPV6SingleAddress(t *testing.T) {
+	require.Equal(t, "2001:db8::1/128", AsIPV6CIDR("2001:db8::1"))
+	require.Equal(t, "2001:db8::/64", AsIPV6CIDR("2001:db8::/64"))
+	require.Equal(t, "not-an-ip", AsIPV6CIDR("not-an-ip"))
+
+	network := AsIPV6IpNet("2001:db8::1")
+	require.NotNil(t, network)
+	require.Equal(t, "2001:db8::1/128", network.String())
+	require.True(t, network.Contains(net.ParseIP("2001:db8::1")))
+	require.False(t, network.Contains(net.ParseIP("2001:db8::2")), "a single address must not cover its /64")
+
+	network = AsIPV6IpNet("2001:db8::/64")
+	require.NotNil(t, network)
+	require.True(t, network.Contains(net.ParseIP("2001:db8::2")))
+}

@@ -403,6 +403,11 @@ func TestIndexAny(t *testing.T) {
 		{"abcdefg", []string{"a", "b"}, 0, "a"},
 		{"abcdefg", []string{"z", "b"}, 1, "b"},
 		{"abcdefg", []string{"z", "zz"}, -1, ""},
+		// the earliest match wins, not the first separator that matches
+		{"xxabyy", []string{"y", "ab"}, 2, "ab"},
+		{"key=value; path=/", []string{";", "="}, 3, "="},
+		// at the same index, the separator listed first wins
+		{"abc", []string{"ab", "a"}, 0, "ab"},
 	}
 	for _, test := range tests {
 		idx, sep := IndexAny(test.s, test.seps...)

@@ -402,3 +402,10 @@ func TestDecodeKeepsInvalidUTF8(t *testing.T) {
 	require.Equal(t, "\xff\xfe", ordered.Get("a"))
 	require.Equal(t, raw, ordered.Encode())
 }
+
+func TestEncodeU0080(t *testing.T) {
+	// U+0080 is the first non-ascii rune and must not be dropped
+	require.Equal(t, "a%c2%80b", ParamEncode("a\u0080b"))
+	require.Equal(t, "a%c2%80b", PathEncode("a\u0080b"))
+	require.Equal(t, "%c2%80", ParamEncode("\u0080"))
+}

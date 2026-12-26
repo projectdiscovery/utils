@@ -39,17 +39,19 @@ var (
 
 	// ipv6InternalRanges contains the IP ranges internal in IPv6 range.
 	ipv6InternalRanges = []string{
-		"::1/128",       // Loopback
-		"64:ff9b::/96",  // IPv4/IPv6 translation (RFC 6052)
-		"100::/64",      // Discard prefix (RFC 6666)
-		"2001::/32",     // Teredo tunneling
-		"2001:10::/28",  // Deprecated (previously ORCHID)
-		"2001:20::/28",  // ORCHIDv2
-		"2001:db8::/32", // Addresses used in documentation and example source code
-		"2002::/16",     // 6to4
-		"fc00::/7",      // Unique local address
-		"fe80::/10",     // Link-local address
-		"ff00::/8",      // Multicast
+		"::/128",         // Unspecified address (RFC 4291)
+		"::1/128",        // Loopback
+		"64:ff9b::/96",   // IPv4/IPv6 translation (RFC 6052)
+		"64:ff9b:1::/48", // Local-use IPv4/IPv6 translation (RFC 8215)
+		"100::/64",       // Discard prefix (RFC 6666)
+		"2001::/32",      // Teredo tunneling
+		"2001:10::/28",   // Deprecated (previously ORCHID)
+		"2001:20::/28",   // ORCHIDv2
+		"2001:db8::/32",  // Addresses used in documentation and example source code
+		"2002::/16",      // 6to4
+		"fc00::/7",       // Unique local address
+		"fe80::/10",      // Link-local address
+		"ff00::/8",       // Multicast
 	}
 
 	ipv4, ipv6 []*net.IPNet
@@ -249,9 +251,10 @@ func AsIPV4IpNet(IPV4 string) *net.IPNet {
 }
 
 // AsIPV6IpNet converts ipv6 cidr to net.IPNet pointer
+// A single ipv6 address becomes a /128 network that holds only that address.
 func AsIPV6IpNet(IPV6 string) *net.IPNet {
 	if IsIPv6(IPV6) {
-		IPV6 += "/64"
+		IPV6 += "/128"
 	}
 	_, network, err := net.ParseCIDR(IPV6)
 	if err != nil {
@@ -268,9 +271,11 @@ func AsIPV4CIDR(IPV4 string) string {
 	return IPV4
 }
 
-// AsIPV4CIDR converts ipv6 ip to cidr string
+// AsIPV6CIDR converts ipv6 ip to cidr string
 func AsIPV6CIDR(IPV6 string) string {
-	// todo
+	if IsIPv6(IPV6) {
+		return IPV6 + "/128"
+	}
 	return IPV6
 }
 
