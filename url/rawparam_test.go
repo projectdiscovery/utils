@@ -388,6 +388,21 @@ func TestSpecificSQLInjectionPath(t *testing.T) {
 	t.Log("✓ ? encoded as percent-3F (has special meaning in paths)")
 }
 
+func TestDecodeKeepsInvalidUTF8(t *testing.T) {
+	raw := "a=\xff\xfe&b=1"
+
+	params := NewParams()
+	params.Decode(raw)
+	require.Equal(t, "\xff\xfe", params.Get("a"))
+	require.Equal(t, "1", params.Get("b"))
+
+	// the ordered variant promises an identical round trip
+	ordered := NewOrderedParams()
+	ordered.Decode(raw)
+	require.Equal(t, "\xff\xfe", ordered.Get("a"))
+	require.Equal(t, raw, ordered.Encode())
+}
+
 func TestEncodeU0080(t *testing.T) {
 	// U+0080 is the first non-ascii rune and must not be dropped
 	require.Equal(t, "a%c2%80b", ParamEncode("a\u0080b"))
