@@ -211,7 +211,7 @@ func URLEncodeWithEscapes(data string, charset ...rune) string {
 			// [DEL] char should be encoded
 			buff.WriteRune('%')
 			buff.WriteString(getasciihex(r))
-		case r > rune(128):
+		case r >= rune(128):
 			// non-ascii characters i.e chinese chars or any other utf-8
 			buff.WriteRune('%')
 			buff.WriteString(getutf8hex(r))
@@ -316,7 +316,7 @@ func pathEncodeWithEscapes(data string) string {
 			// [DEL] char should be encoded
 			buff.WriteRune('%')
 			buff.WriteString(getasciihex(r))
-		case r > rune(128):
+		case r >= rune(128):
 			// non-ascii characters
 			buff.WriteRune('%')
 			buff.WriteString(getutf8hex(r))

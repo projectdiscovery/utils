@@ -311,13 +311,15 @@ func Truncate(data string, maxSize int) string {
 }
 
 // IndexAny returns the index of the first instance of any of the specified substrings in s, or -1 if s does not contain any of the substrings.
+// When two substrings start at the same index, the one listed first wins.
 func IndexAny(s string, seps ...string) (int, string) {
+	first, found := -1, ""
 	for _, sep := range seps {
-		if idx := strings.Index(s, sep); idx >= 0 {
-			return idx, sep
+		if idx := strings.Index(s, sep); idx >= 0 && (first < 0 || idx < first) {
+			first, found = idx, sep
 		}
 	}
-	return -1, ""
+	return first, found
 }
 
 // ContainsAll returns true if s contains all specified substrings.
