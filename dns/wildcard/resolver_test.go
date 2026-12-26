@@ -121,7 +121,7 @@ func TestResolverLookupHostDoesNotCacheProbeErrorsAsNormal(t *testing.T) {
 		default:
 			if strings.HasSuffix(host, ".example.com") {
 				c := probeCalls.Add(1)
-				if c == 1 {
+				if c <= DefaultWildcardProbeCount {
 					return nil, errors.New("temporary failure")
 				}
 				return []string{"1.1.1.1"}, nil
@@ -137,6 +137,26 @@ func TestResolverLookupHostDoesNotCacheProbeErrorsAsNormal(t *testing.T) {
 	isWildcard, wildcards = resolver.LookupHost("api.example.com", []string{"1.1.1.1"})
 	require.True(t, isWildcard)
 	require.Equal(t, map[string]struct{}{"1.1.1.1": {}}, wildcards)
+}
+
+// Every sequence of probe results is checked: the host is recognized unless all
+// the probes fail.
+func TestResolverLookupHostSurvivesFailedProbes(t *testing.T) {
+	for failures := range 1 << DefaultWildcardProbeCount {
+		var probeCalls atomic.Int32
+		resolver := NewResolver([]string{"example.com"}, func(host string) ([]string, error) {
+			if host != "target.example.com" {
+				if call := probeCalls.Add(1) - 1; failures&(1<<call) != 0 {
+					return nil, errors.New("temporary failure")
+				}
+			}
+			return []string{"1.1.1.1"}, nil
+		})
+
+		isWildcard, _ := resolver.LookupHost("target.example.com", []string{"1.1.1.1"})
+		allFailed := failures == 1<<DefaultWildcardProbeCount-1
+		require.Equal(t, !allFailed, isWildcard, "failed probes %03b", failures)
+	}
 }
 
 func TestRegistrableRoot(t *testing.T) {

@@ -84,9 +84,9 @@ func (w *Resolver) SetProbeCount(count int) {
 }
 
 // probeWildcardIPs probes the given wildcard pattern multiple times concurrently and returns all IPs found.
-// If the first probe returns no answers, the level is treated as a normal level.
-// Transport or resolver errors are returned separately so callers do not cache them as normal answers.
-// First query is executed sequentially for early exit, remaining queries run in parallel.
+// The first queries are executed sequentially until one doesn't fail: if it returns no answers, the level
+// is treated as a normal level. The remaining queries run in parallel.
+// If all of them fail, this is returned separately so callers do not cache it as a normal answer.
 func (w *Resolver) probeWildcardIPs(pattern string, count int) ([]string, probeState) {
 	if count <= 0 {
 		return nil, probeStateNoAnswers
@@ -106,23 +106,20 @@ func (w *Resolver) probeWildcardIPs(pattern string, count int) ([]string, probeS
 		return answers, probeStateResolved
 	}
 
-	resultIPs, state := probe()
+	state := probeStateError
+	remaining := count
+	for state == probeStateError && remaining > 0 {
+		var resultIPs []string
+		resultIPs, state = probe()
+		ips.Append(resultIPs...)
+		remaining--
+	}
 	if state != probeStateResolved {
 		return nil, state
 	}
-	if len(resultIPs) > 0 {
-		ips.Append(resultIPs...)
-	}
-
-	if count == 1 {
-		if ips.Len() == 0 {
-			return nil, probeStateNoAnswers
-		}
-		return sliceutil.Dedupe(ips.Slice), probeStateResolved
-	}
 
 	var wg sync.WaitGroup
-	for i := 1; i < count; i++ {
+	for range remaining {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
