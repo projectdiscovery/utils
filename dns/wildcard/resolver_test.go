@@ -159,6 +159,71 @@ func TestResolverLookupHostSurvivesFailedProbes(t *testing.T) {
 	}
 }
 
+// A level whose probes all fail costs a full round once, then one lookup per host.
+func TestResolverLookupHostFailedLevelAskedOncePerHost(t *testing.T) {
+	var calls atomic.Int32
+	resolver := NewResolver([]string{"example.com"}, func(host string) ([]string, error) {
+		calls.Add(1)
+		return nil, errors.New("servfail")
+	})
+
+	for i := 0; i < 10; i++ {
+		before := calls.Load()
+		isWildcard, _ := resolver.LookupHost(fmt.Sprintf("h%d.example.com", i), []string{"1.1.1.1"})
+		require.False(t, isWildcard)
+		want := int32(1)
+		if i == 0 {
+			want = DefaultWildcardProbeCount
+		}
+		require.Equal(t, want, calls.Load()-before, "host %d", i)
+	}
+	_, normal := resolver.levelAnswersNormalCache.Get("*.example.com")
+	require.False(t, normal)
+}
+
+// A level that recovers after failing is detected, and runs all its probes.
+func TestResolverLookupHostFailedLevelRecovers(t *testing.T) {
+	var failing atomic.Bool
+	failing.Store(true)
+	var probeCalls atomic.Int32
+	resolver := NewResolver([]string{"example.com"}, func(host string) ([]string, error) {
+		if host == "target.example.com" {
+			return []string{"1.1.1.1"}, nil
+		}
+		probeCalls.Add(1)
+		if failing.Load() {
+			return nil, errors.New("servfail")
+		}
+		return []string{"1.1.1.1"}, nil
+	})
+
+	isWildcard, _ := resolver.LookupHost("a.example.com", []string{"1.1.1.1"})
+	require.False(t, isWildcard)
+
+	failing.Store(false)
+	probeCalls.Store(0)
+	isWildcard, _ = resolver.LookupHost("target.example.com", []string{"1.1.1.1"})
+	require.True(t, isWildcard)
+	require.Equal(t, int32(DefaultWildcardProbeCount), probeCalls.Load())
+}
+
+// A first probe that fails on a new level is still retried.
+func TestResolverLookupHostFirstProbeFailureRetried(t *testing.T) {
+	var probeCalls atomic.Int32
+	resolver := NewResolver([]string{"example.com"}, func(host string) ([]string, error) {
+		if host == "target.example.com" {
+			return []string{"1.1.1.1"}, nil
+		}
+		if probeCalls.Add(1) == 1 {
+			return nil, errors.New("timeout")
+		}
+		return []string{"1.1.1.1"}, nil
+	})
+	isWildcard, _ := resolver.LookupHost("target.example.com", []string{"1.1.1.1"})
+	require.True(t, isWildcard)
+	require.Equal(t, int32(DefaultWildcardProbeCount), probeCalls.Load())
+}
+
 func TestRegistrableRoot(t *testing.T) {
 	tests := []struct {
 		name string
