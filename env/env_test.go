@@ -88,3 +88,40 @@ func TestGetEnvOrDefault(t *testing.T) {
 		t.Errorf("Expected 'default', got %s", resultDefault)
 	}
 }
+
+type testEnvString string
+type testEnvInt int
+type testEnvBool bool
+type testEnvFloat float64
+
+func TestGetEnvOrDefaultNamedTypes(t *testing.T) {
+	t.Setenv("TEST_NAMED_STRING", "custom")
+	if got := GetEnvOrDefault("TEST_NAMED_STRING", testEnvString("default")); got != "custom" {
+		t.Errorf("Expected 'custom', got %q", got)
+	}
+
+	t.Setenv("TEST_NAMED_INT", "42")
+	if got := GetEnvOrDefault("TEST_NAMED_INT", testEnvInt(1)); got != 42 {
+		t.Errorf("Expected 42, got %d", got)
+	}
+
+	t.Setenv("TEST_NAMED_BOOL", "true")
+	if got := GetEnvOrDefault("TEST_NAMED_BOOL", testEnvBool(false)); got != true {
+		t.Errorf("Expected true, got %t", got)
+	}
+
+	t.Setenv("TEST_NAMED_FLOAT", "2.5")
+	if got := GetEnvOrDefault("TEST_NAMED_FLOAT", testEnvFloat(0)); got != 2.5 {
+		t.Errorf("Expected 2.5, got %f", got)
+	}
+
+	t.Setenv("TEST_NAMED_BAD_INT", "not-a-number")
+	if got := GetEnvOrDefault("TEST_NAMED_BAD_INT", testEnvInt(7)); got != 7 {
+		t.Errorf("Expected the default 7 for an invalid value, got %d", got)
+	}
+
+	t.Setenv("TEST_BAD_DURATION", "soon")
+	if got := GetEnvOrDefault("TEST_BAD_DURATION", time.Second); got != time.Second {
+		t.Errorf("Expected the default 1s for an invalid duration, got %s", got)
+	}
+}
