@@ -562,3 +562,12 @@ func TestCloneCancelWhileDraining(t *testing.T) {
 		})
 	}
 }
+
+func TestCloneNoSinks(t *testing.T) {
+	source := make(chan struct{})
+	clone := channelutil.NewCloneChannels[struct{}](nil)
+	if err := clone.Clone(context.Background(), source); err == nil {
+		t.Fatal("expected an error when no sinks are given")
+	}
+	clone.Wait()
+}

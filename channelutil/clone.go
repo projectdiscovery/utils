@@ -48,6 +48,9 @@ func (s *CloneChannels[T]) Clone(ctx context.Context, src chan T, sinks ...chan<
 	if src == nil {
 		return errkit.New("source channel is nil")
 	}
+	if len(sinks) == 0 {
+		return errkit.New("sinks cannot be zero")
+	}
 
 	// check if all sinks are not nil
 	for _, ch := range sinks {
