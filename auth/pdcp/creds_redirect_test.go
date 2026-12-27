@@ -71,3 +71,25 @@ func TestIsDomainOrSubdomain(t *testing.T) {
 	require.False(t, isDomainOrSubdomain("2001:db8::1%.api.example.com", "api.example.com"))
 	require.False(t, isDomainOrSubdomain("::1%25.api.example.com", "api.example.com"))
 }
+
+// A redirect chain that leaves the host and comes back to it, or to a
+// subdomain, must not get the key back: net/http copies the headers from the
+// first request again for each redirect.
+func TestCheckRedirectKeepsKeyOffAfterLeavingTheHost(t *testing.T) {
+	newReq := func(target string) *http.Request {
+		req, err := http.NewRequest(http.MethodGet, target, nil)
+		require.NoError(t, err)
+		req.Header.Set(ApiKeyHeaderName, "secret")
+		return req
+	}
+	origin := newReq("https://api.projectdiscovery.io/v1/user")
+	away := newReq("https://other.example/hop")
+
+	back := newReq("https://old.api.projectdiscovery.io/any/path")
+	require.NoError(t, checkRedirect(back, []*http.Request{origin, away}))
+	require.Empty(t, back.Header.Get(ApiKeyHeaderName))
+
+	stayed := newReq("https://eu.api.projectdiscovery.io/v1/user")
+	require.NoError(t, checkRedirect(stayed, []*http.Request{origin, newReq("https://api.projectdiscovery.io/v2/user")}))
+	require.Equal(t, "secret", stayed.Header.Get(ApiKeyHeaderName))
+}

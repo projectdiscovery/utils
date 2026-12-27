@@ -65,7 +65,9 @@ func newAPIClient() *retryablehttp.Client {
 // Authorization, Cookie and the like when the host changes, so the X-Api-Key
 // header followed any redirect to another host. A redirect to the same host,
 // or to a subdomain of it, keeps it, as net/http does for its own sensitive
-// headers.
+// headers, but only while no earlier hop left that host: net/http copies the
+// headers from the first request again for each redirect, so a chain that
+// leaves the host and comes back would get the key back.
 func checkRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) >= 10 {
 		return errors.New("stopped after 10 redirects")
@@ -73,7 +75,14 @@ func checkRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) == 0 || req.URL == nil || via[0].URL == nil {
 		return nil
 	}
-	if !isDomainOrSubdomain(req.URL.Hostname(), via[0].URL.Hostname()) {
+	host := via[0].URL.Hostname()
+	stays := isDomainOrSubdomain(req.URL.Hostname(), host)
+	for _, hop := range via[1:] {
+		if hop.URL == nil || !isDomainOrSubdomain(hop.URL.Hostname(), host) {
+			stays = false
+		}
+	}
+	if !stays {
 		req.Header.Del(ApiKeyHeaderName)
 	}
 	return nil
