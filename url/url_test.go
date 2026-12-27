@@ -302,3 +302,53 @@ func TestTrimPort(t *testing.T) {
 		require.Equal(t, tt.str, u.String(), tt.input)
 	}
 }
+
+func TestParseSchemeIsCaseInsensitive(t *testing.T) {
+	testcases := []struct {
+		input    string
+		unsafe   bool
+		expected string
+	}{
+		{"HTTP://example.com/a", false, "http://example.com/a"},
+		{"Https://example.com:8443/a?b=c", false, "https://example.com:8443/a?b=c"},
+		{"WSS://example.com/socket", false, "wss://example.com/socket"},
+		{"HTTPS://example.com/%invalid", true, "https://example.com/%invalid"},
+	}
+	for _, tc := range testcases {
+		urlx, err := ParseURL(tc.input, tc.unsafe)
+		require.Nilf(t, err, "got error for url %v", tc.input)
+		require.Equal(t, "example.com", urlx.Hostname(), tc.input)
+		require.Equal(t, tc.expected, urlx.String(), tc.input)
+	}
+
+	// a scheme that is not allowed is still rejected in any case
+	_, err := Parse("GOPHER://example.com/")
+	require.NotNil(t, err)
+}
+
+func TestParseSingleLabelHostWithScheme(t *testing.T) {
+	testcases := []struct {
+		input string
+		host  string
+		path  string
+	}{
+		{"http://intranet/x", "intranet", "/x"},
+		{"https://web", "web", ""},
+		{"http://intranet/a?b=c#d", "intranet", "/a"},
+		{"wss://gateway/socket", "gateway", "/socket"},
+	}
+	for _, tc := range testcases {
+		urlx, err := Parse(tc.input)
+		require.Nilf(t, err, "got error for url %v", tc.input)
+		require.Falsef(t, urlx.IsRelative, "%v parsed as a relative path", tc.input)
+		require.Equal(t, tc.host, urlx.Host, tc.input)
+		require.Equal(t, tc.path, urlx.Path, tc.input)
+		require.Equal(t, tc.input, urlx.String())
+	}
+
+	// without a scheme a single word is still a relative path
+	urlx, err := Parse("intranet")
+	require.Nil(t, err)
+	require.True(t, urlx.IsRelative)
+	require.Equal(t, "intranet", urlx.Path)
+}

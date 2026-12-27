@@ -151,6 +151,20 @@ func TestIsIPv4(t *testing.T) {
 	require.False(t, IsIPv4("2001:0db8:85a3:0000:0000:8a2e:0370:7334"), "ipv6 address recognized as valid")
 }
 
+func TestIsIPv4IPv6RejectOtherTypes(t *testing.T) {
+	// only strings and net.IP can hold an address
+	for _, value := range []interface{}{nil, 42, 1.5, true, []byte{127, 0, 0, 1}, struct{}{}} {
+		require.False(t, IsIPv4(value), "%#v recognized as ipv4", value)
+		require.False(t, IsIPv6(value), "%#v recognized as ipv6", value)
+	}
+	// one unsupported value fails the whole call
+	require.False(t, IsIPv4("127.0.0.1", 42))
+	require.False(t, IsIPv6("::1", 42))
+	// supported types still work
+	require.True(t, IsIPv4("127.0.0.1", net.ParseIP("10.0.0.1")))
+	require.True(t, IsIPv6("::1", net.ParseIP("2001:db8::1")))
+}
+
 func TestIsIPv6(t *testing.T) {
 	require.False(t, IsIPv6("127.0.0.1"), "ipv4 address recognized as valid")
 	require.True(t, IsIPv6("2001:0db8:85a3:0000:0000:8a2e:0370:7334"), "valid ipv6 address not recognized")
@@ -240,4 +254,20 @@ func TestAsIPV4CIDRLeavesIPv6Alone(t *testing.T) {
 	require.Equal(t, "192.0.2.1/32", AsIPV4CIDR("192.0.2.1"))
 	require.Equal(t, "2001:db8::1", AsIPV4CIDR("2001:db8::1"))
 	require.Equal(t, "10.0.0.0/8", AsIPV4CIDR("10.0.0.0/8"))
+}
+
+func TestAsIPV6SingleAddress(t *testing.T) {
+	require.Equal(t, "2001:db8::1/128", AsIPV6CIDR("2001:db8::1"))
+	require.Equal(t, "2001:db8::/64", AsIPV6CIDR("2001:db8::/64"))
+	require.Equal(t, "not-an-ip", AsIPV6CIDR("not-an-ip"))
+
+	network := AsIPV6IpNet("2001:db8::1")
+	require.NotNil(t, network)
+	require.Equal(t, "2001:db8::1/128", network.String())
+	require.True(t, network.Contains(net.ParseIP("2001:db8::1")))
+	require.False(t, network.Contains(net.ParseIP("2001:db8::2")), "a single address must not cover its /64")
+
+	network = AsIPV6IpNet("2001:db8::/64")
+	require.NotNil(t, network)
+	require.True(t, network.Contains(net.ParseIP("2001:db8::2")))
 }
