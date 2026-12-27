@@ -144,7 +144,7 @@ func agnosticSplit(path string) (parts []string) {
 	// split with each known separators
 	for _, part := range strings.Split(path, UnixPathSeparator) {
 		for _, subPart := range strings.Split(part, WindowsPathSeparator) {
-			if part != "" {
+			if subPart != "" {
 				parts = append(parts, subPart)
 			}
 		}
