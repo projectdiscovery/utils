@@ -91,39 +91,38 @@ func New[T any](opts ...BatcherOption[T]) *Batcher[T] {
 // Append appends data to the batcher
 func (b *Batcher[T]) Append(d ...T) {
 	for _, item := range d {
-		var sizeofItem int
-
-		if b.maxSize > 0 {
-			sizeofItem = reflectutil.SizeOf(item)
-			currentSize := b.currentSize.Load()
-
-			if currentSize+int32(sizeofItem) > int32(b.maxSize) {
-				b.full <- true
-				b.incomingData <- item
-				b.currentSize.Add(int32(sizeofItem))
-				continue
-			}
+		if b.maxSize <= 0 {
+			b.put(item)
+			continue
 		}
 
-		if !b.put(item) {
-			// will wait until space available
+		size := int32(reflectutil.SizeOf(item))
+		if b.currentSize.Load()+size > b.maxSize {
 			b.full <- true
-			b.incomingData <- item
 		}
-		if b.maxSize > 0 {
-			b.currentSize.Add(int32(sizeofItem))
-		}
+		b.put(item)
+		b.currentSize.Add(size)
 	}
 }
 
-func (b *Batcher[T]) put(d T) bool {
-	// try to append the data
-	select {
-	case b.incomingData <- d:
-		return true
-	default:
-		// channel is full
-		return false
+// put adds the item to the buffer, and asks for a flush for as long as the
+// buffer is full. One request is not enough: other Append calls can take the
+// space it frees, and without a flush interval nothing else would flush the
+// buffer again.
+func (b *Batcher[T]) put(item T) {
+	for {
+		// don't flush while there is space
+		select {
+		case b.incomingData <- item:
+			return
+		default:
+		}
+
+		select {
+		case b.incomingData <- item:
+			return
+		case b.full <- true:
+		}
 	}
 }
 
