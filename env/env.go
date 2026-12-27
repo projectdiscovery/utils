@@ -2,6 +2,7 @@ package env
 
 import (
 	"os"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -35,33 +36,41 @@ func GetEnvOrDefault[T EnvType](key string, defaultValue T) T {
 	if value == "" {
 		return defaultValue
 	}
-	switch any(defaultValue).(type) {
-	case string:
-		return any(value).(T)
-	case int:
-		intVal, err := strconv.Atoi(value)
-		if err != nil || value == "" {
-			return defaultValue
-		}
-		return any(intVal).(T)
-	case bool:
-		boolVal, err := strconv.ParseBool(value)
-		if err != nil || value == "" {
-			return defaultValue
-		}
-		return any(boolVal).(T)
-	case float64:
-		floatVal, err := strconv.ParseFloat(value, 64)
-		if err != nil || value == "" {
-			return defaultValue
-		}
-		return any(floatVal).(T)
-	case time.Duration:
+	if _, ok := any(defaultValue).(time.Duration); ok {
 		durationVal, err := time.ParseDuration(value)
-		if err != nil || value == "" {
+		if err != nil {
 			return defaultValue
 		}
 		return any(durationVal).(T)
 	}
-	return defaultValue
+
+	// switch on the kind rather than the type, so that named types such as
+	// `type Mode string` are parsed like their underlying type
+	var result T
+	resultValue := reflect.ValueOf(&result).Elem()
+	switch resultValue.Kind() {
+	case reflect.String:
+		resultValue.SetString(value)
+	case reflect.Int:
+		intVal, err := strconv.Atoi(value)
+		if err != nil {
+			return defaultValue
+		}
+		resultValue.SetInt(int64(intVal))
+	case reflect.Bool:
+		boolVal, err := strconv.ParseBool(value)
+		if err != nil {
+			return defaultValue
+		}
+		resultValue.SetBool(boolVal)
+	case reflect.Float64:
+		floatVal, err := strconv.ParseFloat(value, 64)
+		if err != nil {
+			return defaultValue
+		}
+		resultValue.SetFloat(floatVal)
+	default:
+		return defaultValue
+	}
+	return result
 }
