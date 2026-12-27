@@ -16,6 +16,8 @@ func (si *SysInfo) TotalRam() uint64 {
 	return uint64(si.totalRam) * uint64(si.Unit)
 }
 
+// FreeRam returns the RAM that is available to processes. It includes the page
+// cache that can be given back, except on Linux without /proc/meminfo.
 func (si *SysInfo) FreeRam() uint64 {
 	return uint64(si.freeRam) * uint64(si.Unit)
 }
@@ -29,7 +31,7 @@ func (si *SysInfo) UsedPercent() float64 {
 		return si.usedPercent
 	}
 
-	return 100 * float64((si.TotalRam()-si.FreeRam())*si.Unit) / float64(si.TotalRam())
+	return 100 * float64(si.UsedRam()) / float64(si.TotalRam())
 }
 
 func GetSysInfo() (*SysInfo, error) {
