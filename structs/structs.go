@@ -79,17 +79,22 @@ func walkFilteredFields[T any](input T, includeFields, excludeFields []string, w
 }
 
 // FilterStruct filters the struct based on include and exclude fields and returns a new struct.
-// - input: the original struct.
+// - input: the original struct, or a pointer to it (a pointer to a new struct is returned then).
 // - includeFields: list of fields to include (if empty, includes all).
 // - excludeFields: list of fields to exclude (processed after include).
 func FilterStruct[T any](input T, includeFields, excludeFields []string) (T, error) {
 	var zeroValue T
 	val := reflect.ValueOf(input)
-	if val.Kind() == reflect.Pointer {
+	isPointer := val.Kind() == reflect.Pointer
+	if isPointer {
 		val = val.Elem()
 	}
+	if val.Kind() != reflect.Struct {
+		return zeroValue, errors.New("input must be a struct")
+	}
 
-	filteredStruct := reflect.New(val.Type()).Elem()
+	filteredPtr := reflect.New(val.Type())
+	filteredStruct := filteredPtr.Elem()
 
 	walker := func(field reflect.StructField, value reflect.Value) {
 		filteredStruct.FieldByName(field.Name).Set(value)
@@ -99,6 +104,9 @@ func FilterStruct[T any](input T, includeFields, excludeFields []string) (T, err
 		return zeroValue, err
 	}
 
+	if isPointer {
+		return filteredPtr.Interface().(T), nil
+	}
 	return filteredStruct.Interface().(T), nil
 }
 

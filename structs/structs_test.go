@@ -316,3 +316,32 @@ func TestGetStructFields(t *testing.T) {
 		})
 	}
 }
+
+func TestFilterStructPointer(t *testing.T) {
+	s := &TestStruct{
+		Name:    "John",
+		Age:     30,
+		Address: "New York",
+	}
+
+	got, err := FilterStruct(s, []string{"name", "age"}, nil)
+	if err != nil {
+		t.Fatalf("FilterStruct() error = %v", err)
+	}
+	want := &TestStruct{Name: "John", Age: 30}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("FilterStruct() = %v, want %v", got, want)
+	}
+	if got == s {
+		t.Errorf("FilterStruct() returned the input pointer, want a new struct")
+	}
+	if s.Address != "New York" {
+		t.Errorf("FilterStruct() changed the input struct: %v", s)
+	}
+
+	var nilStruct *TestStruct
+	got, err = FilterStruct(nilStruct, nil, nil)
+	if err == nil {
+		t.Errorf("FilterStruct() with a nil pointer: want an error, got %v", got)
+	}
+}
