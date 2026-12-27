@@ -153,7 +153,7 @@ func absoluteURLParser(u *URL) (*URL, error) {
 			return nil, errkit.Newf("failed to parse url got invalid scheme input=%v", u.Original)
 		}
 		u.IsRelative = false
-		urlparse, parseErr := url.Parse(u.Original)
+		urlparse, parseErr := parseKeepRawPath(u.Original)
 		if parseErr != nil {
 			// for parse errors in unsafe way try parsing again
 			if u.Unsafe {
@@ -171,7 +171,7 @@ func absoluteURLParser(u *URL) (*URL, error) {
 
 		// try parsing with fallback if it is invalid URL escape error
 		// split and read until first / and then parse the url
-		parsed, err := url.Parse(HTTPS + SchemeSeparator + u.Original)
+		parsed, err := parseKeepRawPath(HTTPS + SchemeSeparator + u.Original)
 		if err != nil {
 			if !strings.Contains(err.Error(), "invalid URL escape") {
 				// if it is not a invalid URL escape error then it is most likely a relative path
@@ -214,6 +214,19 @@ func absoluteURLParser(u *URL) (*URL, error) {
 		}
 	}
 	return u, nil
+}
+
+// parseKeepRawPath is url.Parse, except that RawPath also holds the path as
+// given when it has the default encoding. url.Parse leaves RawPath empty then,
+// which loses the difference between /a%3Fb and /a?b.
+func parseKeepRawPath(rawURL string) (*url.URL, error) {
+	parsed, err := url.Parse(rawURL)
+	if err == nil && parsed.RawPath == "" {
+		if escaped := parsed.EscapedPath(); escaped != parsed.Path {
+			parsed.RawPath = escaped
+		}
+	}
+	return parsed, err
 }
 
 // relativePathParser is common relative path parser logic used to avoid duplication of code

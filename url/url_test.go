@@ -287,6 +287,24 @@ func TestEncodedSlashInPath(t *testing.T) {
 	require.Equal(t, "http://example.com/a%2fb?y=2", u.String())
 }
 
+func TestEncodedCharsInPath(t *testing.T) {
+	for _, path := range []string{"/a%3Fb", "/a%23b", "/100%25", "/a%20b", "/..%252f..%252fetc", "/%C3%A9", "/é", "/a%3fb%2fc"} {
+		for _, base := range []string{"https://example.com", "example.com"} {
+			input := base + path + "?x=1"
+			u, err := Parse(input)
+			require.Nil(t, err, input)
+			require.Equal(t, input, u.String())
+			require.Equal(t, input, u.Clone().String())
+			require.Equal(t, path+"?x=1", u.GetRelativePath())
+		}
+	}
+	u, err := Parse("https://example.com/a%3Fb")
+	require.Nil(t, err)
+	require.Equal(t, "/a?b", u.Path)
+	u.Path = "/c"
+	require.Equal(t, "https://example.com/c", u.String())
+}
+
 func TestTrimPort(t *testing.T) {
 	tests := []struct{ input, host, str string }{
 		{"http://example.com:8080/a?x=1", "example.com", "http://example.com/a?x=1"},
