@@ -106,7 +106,7 @@ func ParseUnixTimestamp(s string) (time.Time, error) {
 func ParseDuration(s string) (time.Duration, error) {
 	s = strings.ToLower(strings.TrimSpace(s))
 	// default to sec
-	if _, err := strconv.Atoi(s); err == nil {
+	if bareNumber.MatchString(s) {
 		s += "s"
 	}
 	s, err := expandDays(s)
@@ -115,6 +115,10 @@ func ParseDuration(s string) (time.Duration, error) {
 	}
 	return time.ParseDuration(s)
 }
+
+// bareNumber matches a number with no unit, in the forms time.ParseDuration
+// accepts: "5", "-5", "1.5", "5." and ".5".
+var bareNumber = regexp.MustCompile(`^[-+]?([0-9]+\.?[0-9]*|\.[0-9]+)$`)
 
 // dayUnit matches a whole number followed by the days unit, when the unit is
 // not part of a longer word.
