@@ -263,6 +263,9 @@ func (d *GHReleaseDownloader) DownloadSourceWithCallback(showProgressBar bool, c
 	defer func() {
 		_ = resp.Body.Close()
 	}()
+	if resp.StatusCode != http.StatusOK {
+		return errkit.Newf("failed to download source of %v: unexpected status %d", d.repoName, resp.StatusCode)
+	}
 	if showProgressBar {
 		bar := pb.New64(resp.ContentLength).SetMaxWidth(100)
 		bar.Start()
@@ -349,6 +352,9 @@ func (d *GHReleaseDownloader) downloadAssetwithID(id int64) (*http.Response, err
 		return nil, errkit.Wrapf(err, "failed to download release asset")
 	}
 	if resp.StatusCode != http.StatusOK {
+		if resp.Body != nil {
+			_ = resp.Body.Close()
+		}
 		return nil, errkit.Newf("something went wrong got %v while downloading asset, expected status 200", resp.StatusCode)
 	}
 	if resp.Body == nil {
@@ -368,20 +374,27 @@ func UnpackAssetWithCallback(format AssetFormat, data *bytes.Reader, callback As
 			return err
 		}
 		for _, f := range zipReader.File {
-			data, err := f.Open()
-			if err != nil {
+			if err := func() error {
+				data, err := f.Open()
+				if err != nil {
+					return err
+				}
+				defer func() {
+					_ = data.Close()
+				}()
+				return callback(f.Name, f.FileInfo(), data)
+			}(); err != nil {
 				return err
 			}
-			if err := callback(f.Name, f.FileInfo(), data); err != nil {
-				return err
-			}
-			_ = data.Close()
 		}
 	} else if format == Tar {
 		gzipReader, err := gzip.NewReader(data)
 		if err != nil {
 			return err
 		}
+		defer func() {
+			_ = gzipReader.Close()
+		}()
 		tarReader := tar.NewReader(gzipReader)
 		// iterate through the files in the archive
 		for {
