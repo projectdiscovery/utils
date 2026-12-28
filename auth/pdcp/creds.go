@@ -75,15 +75,22 @@ func checkRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) == 0 || req.URL == nil || via[0].URL == nil {
 		return nil
 	}
+	// net/http copies the first request's headers to every hop, so check the
+	// whole chain: once a hop has left the host, or gone from https to plain
+	// http, a later hop that comes back must not get the key either
 	host := via[0].URL.Hostname()
-	stays := isDomainOrSubdomain(req.URL.Hostname(), host)
-	for _, hop := range via[1:] {
+	sawHTTPS := via[0].URL.Scheme == "https"
+	for _, hop := range append(via[1:len(via):len(via)], req) {
 		if hop.URL == nil || !isDomainOrSubdomain(hop.URL.Hostname(), host) {
-			stays = false
+			req.Header.Del(ApiKeyHeaderName)
+			return nil
 		}
-	}
-	if !stays {
-		req.Header.Del(ApiKeyHeaderName)
+		if hop.URL.Scheme == "https" {
+			sawHTTPS = true
+		} else if sawHTTPS {
+			req.Header.Del(ApiKeyHeaderName)
+			return nil
+		}
 	}
 	return nil
 }

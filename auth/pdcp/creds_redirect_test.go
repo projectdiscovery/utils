@@ -93,3 +93,27 @@ func TestCheckRedirectKeepsKeyOffAfterLeavingTheHost(t *testing.T) {
 	require.NoError(t, checkRedirect(stayed, []*http.Request{origin, newReq("https://api.projectdiscovery.io/v2/user")}))
 	require.Equal(t, "secret", stayed.Header.Get(ApiKeyHeaderName))
 }
+
+// A hop from https to plain http drops the key, also on the same host, and it
+// stays off when a later hop goes back to https. A chain that starts on plain
+// http was cleartext already and keeps it.
+func TestCheckRedirectDropsKeyOnAnyDowngrade(t *testing.T) {
+	run := func(chain ...string) string {
+		via := make([]*http.Request, 0, len(chain)-1)
+		for _, u := range chain[:len(chain)-1] {
+			r, err := http.NewRequest(http.MethodGet, u, nil)
+			require.NoError(t, err)
+			via = append(via, r)
+		}
+		next, err := http.NewRequest(http.MethodGet, chain[len(chain)-1], nil)
+		require.NoError(t, err)
+		next.Header.Set(ApiKeyHeaderName, "secret")
+		require.NoError(t, checkRedirect(next, via))
+		return next.Header.Get(ApiKeyHeaderName)
+	}
+	require.Empty(t, run("https://api.example.com/a", "http://api.example.com/b"))
+	require.Empty(t, run("https://api.example.com/a", "http://api.example.com/b", "https://api.example.com/c"))
+	require.Empty(t, run("http://api.example.com/a", "https://api.example.com/b", "http://api.example.com/c"))
+	require.Equal(t, "secret", run("https://api.example.com/a", "https://v2.api.example.com/b"))
+	require.Equal(t, "secret", run("http://api.example.com/a", "http://api.example.com/b"))
+}
