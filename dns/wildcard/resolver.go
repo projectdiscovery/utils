@@ -179,6 +179,22 @@ func generateWildcardPermutations(subdomain, domain string) []string {
 // permutations for each level of the matched domain, and probe those levels.
 // If any of the host IPs overlap with wildcard answers collected for those
 // levels, the host is treated as wildcard-backed.
+// allWildcard reports whether every address the host answers with is one the
+// wildcard probes returned. A host that also answers with an address of its own
+// exists: the wildcard did not create that address, and calling the host a
+// wildcard drops it from the output of every consumer.
+func allWildcard(ips []string, isWildcardIP func(string) bool) bool {
+	if len(ips) == 0 {
+		return false
+	}
+	for _, ip := range ips {
+		if !isWildcardIP(ip) {
+			return false
+		}
+	}
+	return true
+}
+
 func (w *Resolver) LookupHost(host string, knownIPs []string) (bool, map[string]struct{}) {
 	wildcards := make(map[string]struct{})
 
@@ -217,10 +233,11 @@ func (w *Resolver) LookupHost(host string, knownIPs []string) (bool, map[string]
 		// and it is used always for resolutions in future.
 		cachedValue, cachedValueOk := w.wildcardAnswersCache.Get(original)
 		if cachedValueOk {
-			for _, knownIP := range knownIPs {
-				if _, ipExists := cachedValue.IPS.Get(knownIP); ipExists {
-					return true, mapValues(cachedValue.IPS)
-				}
+			if allWildcard(knownIPs, func(ip string) bool {
+				_, ipExists := cachedValue.IPS.Get(ip)
+				return ipExists
+			}) {
+				return true, mapValues(cachedValue.IPS)
 			}
 			if extraIPs, state := w.probeWildcardIPs(original, reProbeCount, true); state == probeStateResolved && len(extraIPs) > 0 {
 				for _, record := range extraIPs {
@@ -228,10 +245,11 @@ func (w *Resolver) LookupHost(host string, knownIPs []string) (bool, map[string]
 					_ = cachedValue.IPS.Set(record, struct{}{})
 				}
 				_ = w.wildcardAnswersCache.Set(original, cachedValue)
-				for _, knownIP := range knownIPs {
-					if _, ipExists := cachedValue.IPS.Get(knownIP); ipExists {
-						return true, mapValues(cachedValue.IPS)
-					}
+				if allWildcard(knownIPs, func(ip string) bool {
+					_, ipExists := cachedValue.IPS.Get(ip)
+					return ipExists
+				}) {
+					return true, mapValues(cachedValue.IPS)
 				}
 			}
 		}
@@ -268,29 +286,30 @@ func (w *Resolver) LookupHost(host string, knownIPs []string) (bool, map[string]
 				_ = cachedValue.IPS.Set(record, struct{}{})
 			}
 			_ = w.wildcardAnswersCache.Set(original, cachedValue)
-			for _, knownIP := range knownIPs {
-				if _, ipExists := cachedValue.IPS.Get(knownIP); ipExists {
-					return true, mapValues(cachedValue.IPS)
-				}
+			if allWildcard(knownIPs, func(ip string) bool {
+				_, ipExists := cachedValue.IPS.Get(ip)
+				return ipExists
+			}) {
+				return true, mapValues(cachedValue.IPS)
 			}
 
 			for i := 0; i < w.probeCount; i++ {
 				answers, err := w.lookup(host)
-				if err == nil {
-					for _, record := range answers {
-						if _, ipExists := cachedValue.IPS.Get(record); ipExists {
-							return true, mapValues(cachedValue.IPS)
-						}
-					}
+				if err == nil && allWildcard(answers, func(ip string) bool {
+					_, ipExists := cachedValue.IPS.Get(ip)
+					return ipExists
+				}) {
+					return true, mapValues(cachedValue.IPS)
 				}
 			}
 		}
 	}
 
-	for _, knownIP := range knownIPs {
-		if _, ok := wildcards[knownIP]; ok {
-			return true, wildcards
-		}
+	if allWildcard(knownIPs, func(ip string) bool {
+		_, ok := wildcards[ip]
+		return ok
+	}) {
+		return true, wildcards
 	}
 
 	return false, wildcards
