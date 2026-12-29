@@ -40,11 +40,7 @@ func After(value string, a string) (string, error) {
 	if pos == -1 {
 		return value, fmt.Errorf("%s not found in %s", a, value)
 	}
-	adjustedPos := pos + len(a)
-	if adjustedPos >= len(value) {
-		return value, fmt.Errorf("After: %s is not long enough to contain %s", value, a)
-	}
-	return value[adjustedPos:], nil
+	return value[pos+len(a):], nil
 }
 
 // HasPrefixAny checks if the string starts with any specified prefix

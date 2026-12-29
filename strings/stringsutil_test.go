@@ -50,11 +50,16 @@ func TestAfter(t *testing.T) {
 		"a b c":                        {After: "a", Result: " b c", WantError: false},
 		"this is a test":               {After: "this", Result: " is a test", WantError: false},
 		"this is a test with second t": {After: "testt", Result: "this is a test with second t", WantError: true},
+		"abc":                          {After: "c", Result: "", WantError: false},
+		"key=":                         {After: "=", Result: "", WantError: false},
+		"x":                            {After: "x", Result: "", WantError: false},
 	}
 	for str, test := range tests {
 		res, err := After(str, test.After)
 		if test.WantError {
 			require.Error(t, err)
+		} else {
+			require.NoError(t, err)
 		}
 		require.Equalf(t, test.Result, res, "test: %s after: %s result: %s", str, test.After, res)
 	}
