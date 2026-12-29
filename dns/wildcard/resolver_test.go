@@ -258,3 +258,33 @@ func TestNewResolverWithDomainsSharesDomainSlice(t *testing.T) {
 	isWildcard, _ := resolver.LookupHost("www.example.org", []string{"1.1.1.1"})
 	require.True(t, isWildcard)
 }
+
+// A host can answer with a wildcard address and an address of its own. The
+// wildcard did not create that second address, so the host exists and must not
+// be reported as wildcard: consumers drop wildcard answers, and dropping this
+// one loses a host that resolves.
+func TestResolverLookupHostKeepsAHostWithItsOwnAddress(t *testing.T) {
+	resolver := NewResolver([]string{"example.com"}, func(host string) ([]string, error) {
+		// the host answers with the wildcard address and one of its own; every
+		// probe of a random name answers with the wildcard set only
+		if host == "www.example.com" {
+			return []string{"1.1.1.1", "9.9.9.9"}, nil
+		}
+		return []string{"1.1.1.1", "2.2.2.2"}, nil
+	})
+
+	isWildcard, _ := resolver.LookupHost("www.example.com", []string{"1.1.1.1", "9.9.9.9"})
+	require.False(t, isWildcard, "a host with an address of its own is not a wildcard")
+}
+
+// The other side: a host whose every address came from the wildcard is a
+// wildcard answer.
+func TestResolverLookupHostReportsAWildcardHost(t *testing.T) {
+	resolver := NewResolver([]string{"example.com"}, func(host string) ([]string, error) {
+		return []string{"1.1.1.1", "2.2.2.2"}, nil
+	})
+
+	isWildcard, wildcards := resolver.LookupHost("www.example.com", []string{"1.1.1.1", "2.2.2.2"})
+	require.True(t, isWildcard)
+	require.Contains(t, wildcards, "1.1.1.1")
+}
