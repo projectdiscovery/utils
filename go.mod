@@ -60,7 +60,7 @@ require (
 	github.com/dimchansky/utfbom v1.1.1 // indirect
 	github.com/djherbis/times v1.6.0 // indirect
 	github.com/fatih/color v1.15.0 // indirect
-	github.com/gaissmai/bart v0.30.0 // indirect
+	github.com/gaissmai/bart v0.31.2 // indirect
 	github.com/go-logr/logr v1.4.2 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-ole/go-ole v1.2.6 // indirect
@@ -80,7 +80,7 @@ require (
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect
 	github.com/power-devops/perfstat v0.0.0-20240221224432-82ca36839d55 // indirect
 	github.com/projectdiscovery/fastdialer v0.6.8 // indirect
-	github.com/projectdiscovery/networkpolicy v0.1.63 // indirect
+	github.com/projectdiscovery/networkpolicy v0.1.64 // indirect
 	github.com/projectdiscovery/retryabledns v1.1.1 // indirect
 	github.com/refraction-networking/utls v1.8.2 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
@@ -117,9 +117,9 @@ require (
 	github.com/ebitengine/purego v0.10.0
 	github.com/google/go-querystring v1.2.0 // indirect
 	github.com/gorilla/css v1.0.1 // indirect
-	github.com/projectdiscovery/gologger v1.1.80
-	github.com/projectdiscovery/hmap v0.0.109
-	github.com/projectdiscovery/retryablehttp-go v1.3.40
+	github.com/projectdiscovery/gologger v1.1.81
+	github.com/projectdiscovery/hmap v0.0.110
+	github.com/projectdiscovery/retryablehttp-go v1.3.41
 	github.com/weppos/publicsuffix-go v0.50.4-0.20260918082853-3c3d7dc4a0cb
 	github.com/zcalusic/sysinfo v1.0.2
 	golang.org/x/crypto v0.57.0 // indirect
