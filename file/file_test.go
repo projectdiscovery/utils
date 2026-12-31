@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -558,6 +559,25 @@ func TestFileSizeToByteLen(t *testing.T) {
 	require.ErrorContains(t, err, "parse error")
 }
 
+func TestFileSizeToByteLenRejectsInvalidSizes(t *testing.T) {
+	for _, value := range []string{"-5", "-5mb", "-1kb", "99999999999tb", "9223372036854775807kb", "9223372036854775807"} {
+		_, err := FileSizeToByteLen(value)
+		require.Error(t, err, "expected an error for %q", value)
+	}
+	byteLen, err := FileSizeToByteLen("0")
+	require.NoError(t, err)
+	require.Equal(t, 0, byteLen)
+	if strconv.IntSize == 32 {
+		// 8tb does not fit in a 32-bit int
+		_, err = FileSizeToByteLen("8tb")
+		require.Error(t, err)
+		return
+	}
+	byteLen, err = FileSizeToByteLen("8tb")
+	require.NoError(t, err)
+	require.Equal(t, int64(8*1024*1024*1024*1024), int64(byteLen))
+}
+
 func TestOpenOrCreateFile(t *testing.T) {
 	t.Run("should open an existing file", func(t *testing.T) {
 		testFileName := "existingfile.txt"
@@ -690,4 +710,25 @@ func TestIsEmpty(t *testing.T) {
 		require.NoError(t, err, "should not error for a file with only spaces")
 		require.True(t, isEmpty, "file with only spaces should be considered empty")
 	})
+}
+
+func TestDedupeLinesEdgeFiles(t *testing.T) {
+	tests := []struct {
+		name, in, want string
+	}{
+		{"empty file", "", ""},
+		{"single line without newline", "abc", "abc\n"},
+		{"single line with newline", "abc\n", "abc\n"},
+		{"duplicates without trailing newline", "a\nb\na", "a\nb\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "f.txt")
+			require.NoError(t, os.WriteFile(path, []byte(tt.in), 0644))
+			require.NoError(t, DedupeLines(path))
+			got, err := os.ReadFile(path)
+			require.NoError(t, err)
+			require.Equal(t, tt.want, string(got))
+		})
+	}
 }

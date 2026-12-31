@@ -21,7 +21,16 @@ func GetChain(r *http.Response) (chain []ChainItem, err error) {
 	lastresp := r
 	for lastresp != nil {
 		lastreq := lastresp.Request
-		lastreqDump, err := httputil.DumpRequest(lastreq, false)
+		// A request the client built while following a redirect has no
+		// protocol set and would dump as HTTP/0.0. It went out over the same
+		// connection that produced this response, so use that version.
+		dumpreq := lastreq
+		if lastreq.ProtoMajor == 0 && lastreq.ProtoMinor == 0 && lastresp.ProtoMajor != 0 {
+			clone := *lastreq
+			clone.Proto, clone.ProtoMajor, clone.ProtoMinor = lastresp.Proto, lastresp.ProtoMajor, lastresp.ProtoMinor
+			dumpreq = &clone
+		}
+		lastreqDump, err := httputil.DumpRequest(dumpreq, false)
 		if err != nil {
 			return nil, err
 		}

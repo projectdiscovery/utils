@@ -31,6 +31,8 @@ type Resolver struct {
 
 	levelAnswersNormalCache *mapsutil.SyncLockMap[string, struct{}]
 	wildcardAnswersCache    *mapsutil.SyncLockMap[string, wildcardAnswerCacheValue]
+	// levelProbesFailed marks levels whose last round of probes all failed.
+	levelProbesFailed *mapsutil.SyncLockMap[string, struct{}]
 
 	probeCount int
 }
@@ -71,6 +73,7 @@ func NewResolverWithDomains(domains *sliceutil.SyncSlice[string], lookup LookupF
 		lookup:                  lookup,
 		levelAnswersNormalCache: mapsutil.NewSyncLockMap[string, struct{}](),
 		wildcardAnswersCache:    mapsutil.NewSyncLockMap[string, wildcardAnswerCacheValue](),
+		levelProbesFailed:       mapsutil.NewSyncLockMap[string, struct{}](),
 		probeCount:              DefaultWildcardProbeCount,
 	}
 }
@@ -84,10 +87,11 @@ func (w *Resolver) SetProbeCount(count int) {
 }
 
 // probeWildcardIPs probes the given wildcard pattern multiple times concurrently and returns all IPs found.
-// If the first probe returns no answers, the level is treated as a normal level.
-// Transport or resolver errors are returned separately so callers do not cache them as normal answers.
-// First query is executed sequentially for early exit, remaining queries run in parallel.
-func (w *Resolver) probeWildcardIPs(pattern string, count int) ([]string, probeState) {
+// The first queries are executed sequentially until one doesn't fail: if it returns no answers, the level
+// is treated as a normal level. The remaining queries run in parallel.
+// If all of them fail, this is returned separately so callers do not cache it as a normal answer.
+// With retry false, a failed first probe is not followed by another one.
+func (w *Resolver) probeWildcardIPs(pattern string, count int, retry bool) ([]string, probeState) {
 	if count <= 0 {
 		return nil, probeStateNoAnswers
 	}
@@ -106,23 +110,20 @@ func (w *Resolver) probeWildcardIPs(pattern string, count int) ([]string, probeS
 		return answers, probeStateResolved
 	}
 
-	resultIPs, state := probe()
+	state := probeStateError
+	remaining := count
+	for state == probeStateError && remaining > 0 && (retry || remaining == count) {
+		var resultIPs []string
+		resultIPs, state = probe()
+		ips.Append(resultIPs...)
+		remaining--
+	}
 	if state != probeStateResolved {
 		return nil, state
 	}
-	if len(resultIPs) > 0 {
-		ips.Append(resultIPs...)
-	}
-
-	if count == 1 {
-		if ips.Len() == 0 {
-			return nil, probeStateNoAnswers
-		}
-		return sliceutil.Dedupe(ips.Slice), probeStateResolved
-	}
 
 	var wg sync.WaitGroup
-	for i := 1; i < count; i++ {
+	for range remaining {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -221,7 +222,7 @@ func (w *Resolver) LookupHost(host string, knownIPs []string) (bool, map[string]
 					return true, mapValues(cachedValue.IPS)
 				}
 			}
-			if extraIPs, state := w.probeWildcardIPs(original, reProbeCount); state == probeStateResolved && len(extraIPs) > 0 {
+			if extraIPs, state := w.probeWildcardIPs(original, reProbeCount, true); state == probeStateResolved && len(extraIPs) > 0 {
 				for _, record := range extraIPs {
 					wildcards[record] = struct{}{}
 					_ = cachedValue.IPS.Set(record, struct{}{})
@@ -242,7 +243,14 @@ func (w *Resolver) LookupHost(host string, knownIPs []string) (bool, map[string]
 			continue
 		}
 
-		probeIPs, state := w.probeWildcardIPs(original, w.probeCount)
+		// A level whose probes all failed is asked once per host until a probe answers.
+		_, levelFailed := w.levelProbesFailed.Get(original)
+		probeIPs, state := w.probeWildcardIPs(original, w.probeCount, !levelFailed)
+		if state == probeStateError {
+			_ = w.levelProbesFailed.Set(original, struct{}{})
+		} else {
+			w.levelProbesFailed.Delete(original)
+		}
 		if state == probeStateNoAnswers {
 			_ = w.levelAnswersNormalCache.Set(original, struct{}{})
 			continue

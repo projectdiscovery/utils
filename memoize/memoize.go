@@ -14,7 +14,7 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/Mzack9999/gcache"
+	"github.com/projectdiscovery/gcache"
 	"github.com/cespare/xxhash"
 	singleflight "github.com/projectdiscovery/utils/memoize/simpleflight"
 	stringsutil "github.com/projectdiscovery/utils/strings"

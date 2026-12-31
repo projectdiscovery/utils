@@ -96,3 +96,120 @@ func TestReusableReaderCopiesByteSlices(t *testing.T) {
 		})
 	}
 }
+
+func TestReusableReader_DoesNotShareCallerSlice(t *testing.T) {
+	orig := []byte("original payload")
+	r, err := NewReusableReadCloser(orig)
+	require.NoError(t, err)
+
+	// Read all and verify
+	data, err := io.ReadAll(r)
+	require.NoError(t, err)
+	require.Equal(t, "original payload", string(data))
+
+	// Mutate original slice - reader's next read should not be affected
+	orig[0] = 'X'
+	data2, err := io.ReadAll(r)
+	require.NoError(t, err)
+	require.Equal(t, "original payload", string(data2))
+
+	// Ensure caller slice was not overwritten by reset
+	require.Equal(t, byte('X'), orig[0])
+
+	// Same check with *[]byte
+	slicePtr := &orig
+	rPtr, err := NewReusableReadCloser(slicePtr)
+	require.NoError(t, err)
+	orig[0] = 'Y'
+	pData, err := io.ReadAll(rPtr)
+	require.NoError(t, err)
+	require.Equal(t, "Xriginal payload", string(pData))
+
+	// Same check with *bytes.Buffer
+	buf := bytes.NewBuffer([]byte("buffer payload"))
+	rBuf, err := NewReusableReadCloser(buf)
+	require.NoError(t, err)
+	buf.Bytes()[0] = 'X'
+	bData, err := io.ReadAll(rBuf)
+	require.NoError(t, err)
+	require.Equal(t, "buffer payload", string(bData))
+	bData, err = io.ReadAll(rBuf)
+	require.NoError(t, err)
+	require.Equal(t, "buffer payload", string(bData))
+	require.Equal(t, "Xuffer payload", buf.String())
+}
+
+func TestReusableReader_MultipleReadersFromSameSlice(t *testing.T) {
+	shared := []byte("shared memory stream")
+	r1, err := NewReusableReadCloser(shared)
+	require.NoError(t, err)
+	r2, err := NewReusableReadCloser(shared)
+	require.NoError(t, err)
+
+	// Concurrent / interleaved reads from readers built from the same slice
+	b1, err := io.ReadAll(r1)
+	require.NoError(t, err)
+	require.Equal(t, "shared memory stream", string(b1))
+
+	b2, err := io.ReadAll(r2)
+	require.NoError(t, err)
+	require.Equal(t, "shared memory stream", string(b2))
+
+	// Second round of reads after reset
+	b1Second, err := io.ReadAll(r1)
+	require.NoError(t, err)
+	require.Equal(t, "shared memory stream", string(b1Second))
+
+	b2Second, err := io.ReadAll(r2)
+	require.NoError(t, err)
+	require.Equal(t, "shared memory stream", string(b2Second))
+}
+
+func TestReusableReader_NilPointers(t *testing.T) {
+	var nilSlice *[]byte
+	r1, err := NewReusableReadCloser(nilSlice)
+	require.NoError(t, err)
+	data, err := io.ReadAll(r1)
+	require.NoError(t, err)
+	require.Empty(t, data)
+
+	var nilBuf *bytes.Buffer
+	r2, err := NewReusableReadCloser(nilBuf)
+	require.NoError(t, err)
+	data2, err := io.ReadAll(r2)
+	require.NoError(t, err)
+	require.Empty(t, data2)
+}
+
+func TestReusableReader_CloseRewindsPartialRead(t *testing.T) {
+	r, err := NewReusableReadCloser("hello world")
+	require.NoError(t, err)
+
+	head := make([]byte, 5)
+	_, err = io.ReadFull(r, head)
+	require.NoError(t, err)
+	require.Equal(t, "hello", string(head))
+	require.NoError(t, r.Close())
+
+	data, err := io.ReadAll(r)
+	require.NoError(t, err)
+	require.Equal(t, "hello world", string(data))
+
+	data, err = io.ReadAll(r)
+	require.NoError(t, err)
+	require.Equal(t, "hello world", string(data))
+}
+
+func TestReusableReader_CloseAfterFullRead(t *testing.T) {
+	r, err := NewReusableReadCloser("hello world")
+	require.NoError(t, err)
+
+	data := make([]byte, len("hello world"))
+	_, err = io.ReadFull(r, data)
+	require.NoError(t, err)
+	require.NoError(t, r.Close())
+
+	again, err := io.ReadAll(r)
+	require.NoError(t, err)
+	require.Equal(t, "hello world", string(again))
+}

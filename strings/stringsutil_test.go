@@ -50,11 +50,16 @@ func TestAfter(t *testing.T) {
 		"a b c":                        {After: "a", Result: " b c", WantError: false},
 		"this is a test":               {After: "this", Result: " is a test", WantError: false},
 		"this is a test with second t": {After: "testt", Result: "this is a test with second t", WantError: true},
+		"abc":                          {After: "c", Result: "", WantError: false},
+		"key=":                         {After: "=", Result: "", WantError: false},
+		"x":                            {After: "x", Result: "", WantError: false},
 	}
 	for str, test := range tests {
 		res, err := After(str, test.After)
 		if test.WantError {
 			require.Error(t, err)
+		} else {
+			require.NoError(t, err)
 		}
 		require.Equalf(t, test.Result, res, "test: %s after: %s result: %s", str, test.After, res)
 	}
@@ -259,6 +264,17 @@ func TestIndexAt(t *testing.T) {
 	}
 }
 
+func TestIndexAtOutOfRangeOffset(t *testing.T) {
+	// an offset outside the string must report not-found, not panic
+	require.Equal(t, -1, IndexAt("test", "t", 5))
+	require.Equal(t, -1, IndexAt("test", "t", 100))
+	require.Equal(t, -1, IndexAt("test", "t", -1))
+	require.Equal(t, -1, IndexAt("", "t", 1))
+	// boundary: offset at the end of the string stays valid
+	require.Equal(t, -1, IndexAt("test", "t", 4))
+	require.Equal(t, 0, IndexAt("test", "", 0))
+}
+
 type splitanytest struct {
 	Splitset []string
 	Result   interface{}
@@ -374,6 +390,19 @@ func TestTruncate(t *testing.T) {
 		{test: "abcdefg", maxSize: 6, result: "abcdef"},
 		{test: "aaaa", maxSize: 20, result: "aaaa"},
 		{test: "aaaa", maxSize: 4, result: "aaaa"},
+		// a multi-byte character is never cut in half
+		{test: "héllo", maxSize: 2, result: "h"},
+		{test: "héllo", maxSize: 3, result: "hé"},
+		{test: "日本語", maxSize: 4, result: "日"},
+		{test: "日本語", maxSize: 2, result: ""},
+		// data that is not valid UTF-8 is cut at the byte limit
+		{test: "\xff\xfe\xfd\xfc", maxSize: 2, result: "\xff\xfe"},
+		{test: "\x97\x97\x97\x97\x97", maxSize: 2, result: "\x97\x97"},
+		// text followed by binary data is still not cut mid-character
+		{test: "name=日本語&x=1\r\n\x89PNG\xff\xfe", maxSize: 7, result: "name="},
+		{test: "日本語\xff", maxSize: 5, result: "日"},
+		// an encoded U+FFFD is a whole character
+		{test: "a\uFFFDb\xff", maxSize: 2, result: "a"},
 	}
 
 	for _, test := range tests {
@@ -392,6 +421,11 @@ func TestIndexAny(t *testing.T) {
 		{"abcdefg", []string{"a", "b"}, 0, "a"},
 		{"abcdefg", []string{"z", "b"}, 1, "b"},
 		{"abcdefg", []string{"z", "zz"}, -1, ""},
+		// the earliest match wins, not the first separator that matches
+		{"xxabyy", []string{"y", "ab"}, 2, "ab"},
+		{"key=value; path=/", []string{";", "="}, 3, "="},
+		// at the same index, the separator listed first wins
+		{"abc", []string{"ab", "a"}, 0, "ab"},
 	}
 	for _, test := range tests {
 		idx, sep := IndexAny(test.s, test.seps...)

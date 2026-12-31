@@ -247,3 +247,126 @@ func TestInvalidScheme(t *testing.T) {
 		}
 	}
 }
+
+func TestEncodedSlashInPath(t *testing.T) {
+	tests := []struct{ input, rel string }{
+		{"http://example.com/a%2fb?x=1", "/a%2fb?x=1"},
+		{"http://example.com/a%2Fb/c%252f", "/a%2Fb/c%252f"},
+		{"example.com/a%2fb", "/a%2fb"},
+	}
+	for _, tt := range tests {
+		u, err := Parse(tt.input)
+		require.Nil(t, err, tt.input)
+		require.Equal(t, tt.rel, u.GetRelativePath(), tt.input)
+		require.Equal(t, tt.rel, u.Clone().GetRelativePath(), tt.input)
+	}
+	u, err := Parse("http://example.com/a%2fb")
+	require.Nil(t, err)
+	require.Equal(t, "http://example.com/a%2fb", u.String())
+	require.Nil(t, u.UpdateRelPath("/other", false))
+	require.Equal(t, "/other", u.GetRelativePath())
+
+	// replacing the path with its decoded form must not bring back the old raw path
+	u, err = Parse("http://example.com/a%2fb")
+	require.Nil(t, err)
+	require.Nil(t, u.UpdateRelPath("/a/b", false))
+	require.Equal(t, "http://example.com/a/b", u.String())
+	require.Equal(t, "", u.RawPath)
+
+	// merging a path clears the old raw path
+	u, err = Parse("http://example.com/a%2fb")
+	require.Nil(t, err)
+	require.Nil(t, u.MergePath("/c", false))
+	require.Equal(t, "http://example.com/a/b/c", u.String())
+	require.Equal(t, "", u.RawPath)
+
+	// merging only params keeps the encoded path
+	u, err = Parse("http://example.com/a%2fb")
+	require.Nil(t, err)
+	require.Nil(t, u.MergePath("?y=2", false))
+	require.Equal(t, "http://example.com/a%2fb?y=2", u.String())
+}
+
+func TestEncodedCharsInPath(t *testing.T) {
+	for _, path := range []string{"/a%3Fb", "/a%23b", "/100%25", "/a%20b", "/..%252f..%252fetc", "/%C3%A9", "/é", "/a%3fb%2fc"} {
+		for _, base := range []string{"https://example.com", "example.com"} {
+			input := base + path + "?x=1"
+			u, err := Parse(input)
+			require.Nil(t, err, input)
+			require.Equal(t, input, u.String())
+			require.Equal(t, input, u.Clone().String())
+			require.Equal(t, path+"?x=1", u.GetRelativePath())
+		}
+	}
+	u, err := Parse("https://example.com/a%3Fb")
+	require.Nil(t, err)
+	require.Equal(t, "/a?b", u.Path)
+	u.Path = "/c"
+	require.Equal(t, "https://example.com/c", u.String())
+}
+
+func TestTrimPort(t *testing.T) {
+	tests := []struct{ input, host, str string }{
+		{"http://example.com:8080/a?x=1", "example.com", "http://example.com/a?x=1"},
+		{"http://example.com/a", "example.com", "http://example.com/a"},
+		{"http://[::1]:8080/a?x=1", "[::1]", "http://[::1]/a?x=1"},
+		{"https://[2001:db8::1]/a", "[2001:db8::1]", "https://[2001:db8::1]/a"},
+	}
+	for _, tt := range tests {
+		u, err := Parse(tt.input)
+		require.Nil(t, err, tt.input)
+		u.TrimPort()
+		require.Equal(t, tt.host, u.Host, tt.input)
+		require.Equal(t, tt.str, u.String(), tt.input)
+	}
+}
+
+func TestParseSchemeIsCaseInsensitive(t *testing.T) {
+	testcases := []struct {
+		input    string
+		unsafe   bool
+		expected string
+	}{
+		{"HTTP://example.com/a", false, "http://example.com/a"},
+		{"Https://example.com:8443/a?b=c", false, "https://example.com:8443/a?b=c"},
+		{"WSS://example.com/socket", false, "wss://example.com/socket"},
+		{"HTTPS://example.com/%invalid", true, "https://example.com/%invalid"},
+	}
+	for _, tc := range testcases {
+		urlx, err := ParseURL(tc.input, tc.unsafe)
+		require.Nilf(t, err, "got error for url %v", tc.input)
+		require.Equal(t, "example.com", urlx.Hostname(), tc.input)
+		require.Equal(t, tc.expected, urlx.String(), tc.input)
+	}
+
+	// a scheme that is not allowed is still rejected in any case
+	_, err := Parse("GOPHER://example.com/")
+	require.NotNil(t, err)
+}
+
+func TestParseSingleLabelHostWithScheme(t *testing.T) {
+	testcases := []struct {
+		input string
+		host  string
+		path  string
+	}{
+		{"http://intranet/x", "intranet", "/x"},
+		{"https://web", "web", ""},
+		{"http://intranet/a?b=c#d", "intranet", "/a"},
+		{"wss://gateway/socket", "gateway", "/socket"},
+	}
+	for _, tc := range testcases {
+		urlx, err := Parse(tc.input)
+		require.Nilf(t, err, "got error for url %v", tc.input)
+		require.Falsef(t, urlx.IsRelative, "%v parsed as a relative path", tc.input)
+		require.Equal(t, tc.host, urlx.Host, tc.input)
+		require.Equal(t, tc.path, urlx.Path, tc.input)
+		require.Equal(t, tc.input, urlx.String())
+	}
+
+	// without a scheme a single word is still a relative path
+	urlx, err := Parse("intranet")
+	require.Nil(t, err)
+	require.True(t, urlx.IsRelative)
+	require.Equal(t, "intranet", urlx.Path)
+}

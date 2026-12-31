@@ -15,7 +15,15 @@ type socks5WrapperDialer struct {
 }
 
 func (s *socks5WrapperDialer) Dial(ctx context.Context, network, address string) (net.Conn, error) {
-	conn, err := s.dialer.Dial(network, address)
+	var (
+		conn net.Conn
+		err  error
+	)
+	if cd, ok := s.dialer.(proxy.ContextDialer); ok {
+		conn, err = cd.DialContext(ctx, network, address)
+	} else {
+		conn, err = s.dialer.Dial(network, address)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect via SOCKS5 proxy: %w", err)
 	}

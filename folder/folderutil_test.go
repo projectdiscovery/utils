@@ -170,3 +170,18 @@ func TestIsWritable(t *testing.T) {
 		assert.False(t, IsWritable(tempFile.Name()), "expected file to not be considered a writable directory")
 	})
 }
+
+func TestAgnosticSplitSkipsEmptyParts(t *testing.T) {
+	tests := map[string][]string{
+		`a/b/c`:          {"a", "b", "c"},
+		`/a/b`:           {"a", "b"},
+		`a\b\c`:          {"a", "b", "c"},
+		`a\\b`:           {"a", "b"},
+		`a\b\`:           {"a", "b"},
+		`a/b\\c/d`:       {"a", "b", "c", "d"},
+		`\\server\share`: {"server", "share"},
+	}
+	for path, want := range tests {
+		require.Equal(t, want, agnosticSplit(path), "path %q", path)
+	}
+}
