@@ -22,11 +22,9 @@ func getSysInfoForPaths(procCgroupPath, cgroupRoot string) (*SysInfo, error) {
 		return nil, err
 	}
 
+	// an unreadable cgroup leaves the host values, so the guard keeps running
 	used, limit, limited, err := cgroupMemoryUsage(procCgroupPath, cgroupRoot)
-	if err != nil {
-		return nil, err
-	}
-	if limited && limit < si.TotalRam() {
+	if err == nil && limited && limit < si.TotalRam() {
 		si.totalRam, si.freeRam = limit, limit-used
 	}
 
@@ -226,6 +224,7 @@ func memoryUsageFromFiles(currentPath, limitPath, statPath, inactiveFileKey stri
 	if err != nil {
 		return 0, 0, false, fmt.Errorf("parse cgroup memory limit: %w", err)
 	}
+	// cgroup v1 reports "no limit" as PAGE_COUNTER_MAX pages, close to 1<<63
 	if limit >= 1<<60 {
 		return 0, 0, false, nil
 	}
@@ -241,8 +240,9 @@ func memoryUsageFromFiles(currentPath, limitPath, statPath, inactiveFileKey stri
 	if err != nil {
 		return 0, 0, false, fmt.Errorf("parse cgroup memory usage: %w", err)
 	}
+	// gVisor has no memory.stat, so its inactive memory counts as zero
 	statData, err := os.ReadFile(statPath)
-	if err != nil {
+	if err != nil && !os.IsNotExist(err) {
 		return 0, 0, false, fmt.Errorf("read cgroup memory stats: %w", err)
 	}
 	var inactive uint64

@@ -180,7 +180,7 @@ func TestCgroupLimitAboveHostUsesHostMemory(t *testing.T) {
 	}
 }
 
-func TestInvalidLimitedCgroupDoesNotHideMemoryPressure(t *testing.T) {
+func TestInvalidLimitedCgroupUsesHostMemory(t *testing.T) {
 	root := t.TempDir()
 	procPath := filepath.Join(root, "proc", "cgroup")
 	group := filepath.Join(root, "sys", "worker")
@@ -189,7 +189,39 @@ func TestInvalidLimitedCgroupDoesNotHideMemoryPressure(t *testing.T) {
 	writeMemoryFixture(t, filepath.Join(group, "memory.current"), "invalid\n")
 	writeMemoryFixture(t, filepath.Join(group, "memory.stat"), "inactive_file 0\n")
 
-	if _, err := getSysInfoForPaths(procPath, filepath.Join(root, "sys")); err == nil {
-		t.Fatal("expected an error for malformed limited cgroup usage")
+	host, err := getSysInfoFrom("/proc/meminfo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := getSysInfoForPaths(procPath, filepath.Join(root, "sys"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.TotalRam() != host.TotalRam() {
+		t.Fatalf("total RAM = %d, want host %d", info.TotalRam(), host.TotalRam())
+	}
+}
+
+func TestLimitedCgroupWithoutMemoryStat(t *testing.T) {
+	for _, tt := range []struct{ name, cgroup, dir, limitFile, usageFile string }{
+		{"v1", "6:memory:/worker\n", "memory/worker", "memory.limit_in_bytes", "memory.usage_in_bytes"},
+		{"v2", "0::/worker\n", "worker", "memory.max", "memory.current"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			procPath := filepath.Join(root, "proc", "cgroup")
+			group := filepath.Join(root, "sys", tt.dir)
+			writeMemoryFixture(t, procPath, tt.cgroup)
+			writeMemoryFixture(t, filepath.Join(group, tt.limitFile), "1000\n")
+			writeMemoryFixture(t, filepath.Join(group, tt.usageFile), "900\n")
+
+			info, err := getSysInfoForPaths(procPath, filepath.Join(root, "sys"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.TotalRam() != 1000 || info.UsedRam() != 900 {
+				t.Fatalf("cgroup memory = %d/%d, want 900/1000", info.UsedRam(), info.TotalRam())
+			}
+		})
 	}
 }
