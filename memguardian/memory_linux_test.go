@@ -3,6 +3,7 @@
 package memguardian
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -51,7 +52,7 @@ func TestCgroupV1MemoryController(t *testing.T) {
 	writeMemoryFixture(t, filepath.Join(group, "memory.usage_in_bytes"), "950\n")
 	writeMemoryFixture(t, filepath.Join(group, "memory.stat"), "total_inactive_file 100\n")
 
-	used, limit, limited, err := cgroupMemoryUsage(procPath, filepath.Join(root, "sys"))
+	used, limit, limited, err := cgroupMemoryUsage(procPath, filepath.Join(root, "sys"), math.MaxUint64)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +76,7 @@ func TestCgroupV1RemappedMountRoot(t *testing.T) {
 	writeMemoryFixture(t, filepath.Join(worker, "memory.usage_in_bytes"), "300\n")
 	writeMemoryFixture(t, filepath.Join(worker, "memory.stat"), "total_inactive_file 100\n")
 
-	used, limit, limited, err := cgroupMemoryUsage(procPath, filepath.Join(root, "sys"))
+	used, limit, limited, err := cgroupMemoryUsage(procPath, filepath.Join(root, "sys"), math.MaxUint64)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +100,7 @@ func TestCgroupV2RemappedMountRoot(t *testing.T) {
 	writeMemoryFixture(t, filepath.Join(worker, "memory.current"), "300\n")
 	writeMemoryFixture(t, filepath.Join(worker, "memory.stat"), "inactive_file 100\n")
 
-	used, limit, limited, err := cgroupMemoryUsage(procPath, mountPoint)
+	used, limit, limited, err := cgroupMemoryUsage(procPath, mountPoint, math.MaxUint64)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +118,7 @@ func TestHybridCgroupFallsBackToLimitedMemoryController(t *testing.T) {
 	writeMemoryFixture(t, filepath.Join(group, "memory.usage_in_bytes"), "900\n")
 	writeMemoryFixture(t, filepath.Join(group, "memory.stat"), "total_inactive_file 100\n")
 
-	used, limit, limited, err := cgroupMemoryUsage(procPath, filepath.Join(root, "sys"))
+	used, limit, limited, err := cgroupMemoryUsage(procPath, filepath.Join(root, "sys"), math.MaxUint64)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +138,7 @@ func TestCgroupV2UsesConstrainedAncestor(t *testing.T) {
 	writeMemoryFixture(t, filepath.Join(parent, "memory.current"), "950\n")
 	writeMemoryFixture(t, filepath.Join(parent, "memory.stat"), "inactive_file 50\n")
 
-	used, limit, limited, err := cgroupMemoryUsage(procPath, filepath.Join(root, "sys"))
+	used, limit, limited, err := cgroupMemoryUsage(procPath, filepath.Join(root, "sys"), math.MaxUint64)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,6 +215,34 @@ func TestLimitedCgroupWithoutMemoryStat(t *testing.T) {
 			writeMemoryFixture(t, procPath, tt.cgroup)
 			writeMemoryFixture(t, filepath.Join(group, tt.limitFile), "1000\n")
 			writeMemoryFixture(t, filepath.Join(group, tt.usageFile), "900\n")
+
+			info, err := getSysInfoForPaths(procPath, filepath.Join(root, "sys"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.TotalRam() != 1000 || info.UsedRam() != 900 {
+				t.Fatalf("cgroup memory = %d/%d, want 900/1000", info.UsedRam(), info.TotalRam())
+			}
+		})
+	}
+}
+
+func TestAncestorDoesNotHideChildLimit(t *testing.T) {
+	const aboveHost = "1152921504606846975\n"
+	for _, tt := range []struct{ name, limit, usage string }{
+		{"unreadable usage", "2000\n", "invalid\n"},
+		{"limit above host", aboveHost, aboveHost},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			procPath := filepath.Join(root, "proc", "cgroup")
+			parent := filepath.Join(root, "sys", "parent")
+			child := filepath.Join(parent, "child")
+			writeMemoryFixture(t, procPath, "0::/parent/child\n")
+			writeMemoryFixture(t, filepath.Join(parent, "memory.max"), tt.limit)
+			writeMemoryFixture(t, filepath.Join(parent, "memory.current"), tt.usage)
+			writeMemoryFixture(t, filepath.Join(child, "memory.max"), "1000\n")
+			writeMemoryFixture(t, filepath.Join(child, "memory.current"), "900\n")
 
 			info, err := getSysInfoForPaths(procPath, filepath.Join(root, "sys"))
 			if err != nil {

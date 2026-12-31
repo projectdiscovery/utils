@@ -23,8 +23,8 @@ func getSysInfoForPaths(procCgroupPath, cgroupRoot string) (*SysInfo, error) {
 	}
 
 	// an unreadable cgroup leaves the host values, so the guard keeps running
-	used, limit, limited, err := cgroupMemoryUsage(procCgroupPath, cgroupRoot)
-	if err == nil && limited && limit < si.TotalRam() {
+	used, limit, limited, err := cgroupMemoryUsage(procCgroupPath, cgroupRoot, si.TotalRam())
+	if err == nil && limited {
 		si.totalRam, si.freeRam = limit, limit-used
 	}
 
@@ -94,7 +94,7 @@ func readMemInfo(path string) (total, available uint64, err error) {
 	return total, available, nil
 }
 
-func cgroupMemoryUsage(procCgroupPath, cgroupRoot string) (uint64, uint64, bool, error) {
+func cgroupMemoryUsage(procCgroupPath, cgroupRoot string, hostTotal uint64) (uint64, uint64, bool, error) {
 	data, err := os.ReadFile(procCgroupPath)
 	if os.IsNotExist(err) {
 		return 0, 0, false, nil
@@ -117,7 +117,7 @@ func cgroupMemoryUsage(procCgroupPath, cgroupRoot string) (uint64, uint64, bool,
 			used, limit, limited, err := memoryUsageFromHierarchy(
 				groupDir, mountRoot,
 				"memory.current", "memory.max", "memory.stat",
-				"inactive_file",
+				"inactive_file", hostTotal,
 			)
 			if err != nil || limited {
 				return used, limit, limited, err
@@ -134,7 +134,7 @@ func cgroupMemoryUsage(procCgroupPath, cgroupRoot string) (uint64, uint64, bool,
 				return memoryUsageFromHierarchy(
 					groupDir, mountRoot,
 					"memory.usage_in_bytes", "memory.limit_in_bytes", "memory.stat",
-					"total_inactive_file",
+					"total_inactive_file", hostTotal,
 				)
 			}
 		}
@@ -178,11 +178,12 @@ func cgroupMountPath(procCgroupPath, groupPath, fsType, controller, fallbackRoot
 	return filepath.Join(fallbackRoot, groupPath), fallbackRoot, nil
 }
 
-func memoryUsageFromHierarchy(groupDir, rootDir, currentName, limitName, statName, inactiveFileKey string) (uint64, uint64, bool, error) {
+func memoryUsageFromHierarchy(groupDir, rootDir, currentName, limitName, statName, inactiveFileKey string, hostTotal uint64) (uint64, uint64, bool, error) {
 	rootDir = filepath.Clean(rootDir)
 	groupDir = filepath.Clean(groupDir)
 	var selectedUsed, selectedLimit uint64
 	var limited bool
+	var firstErr error
 	for {
 		used, limit, hasLimit, err := memoryUsageFromFiles(
 			filepath.Join(groupDir, currentName),
@@ -190,10 +191,10 @@ func memoryUsageFromHierarchy(groupDir, rootDir, currentName, limitName, statNam
 			filepath.Join(groupDir, statName),
 			inactiveFileKey,
 		)
-		if err != nil {
-			return 0, 0, false, err
+		if err != nil && firstErr == nil {
+			firstErr = err
 		}
-		if hasLimit && (!limited || float64(used)/float64(limit) > float64(selectedUsed)/float64(selectedLimit)) {
+		if err == nil && hasLimit && limit < hostTotal && (!limited || float64(used)/float64(limit) > float64(selectedUsed)/float64(selectedLimit)) {
 			selectedUsed, selectedLimit, limited = used, limit, true
 		}
 		if groupDir == rootDir {
@@ -205,7 +206,10 @@ func memoryUsageFromHierarchy(groupDir, rootDir, currentName, limitName, statNam
 		}
 		groupDir = parent
 	}
-	return selectedUsed, selectedLimit, limited, nil
+	if !limited {
+		return 0, 0, false, firstErr
+	}
+	return selectedUsed, selectedLimit, true, nil
 }
 
 func memoryUsageFromFiles(currentPath, limitPath, statPath, inactiveFileKey string) (uint64, uint64, bool, error) {
